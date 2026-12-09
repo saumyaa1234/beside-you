@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Beside You — Digital Companion & Fact-Checker</title>
+  <style>
+    :root {
+      /* Dark Mode (Default) */
+      --bg: #0f172a;
+      --card: #1e293b;
+      --input-bg: #0f172a;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --input-border: #475569;
+      --chip-bg: #334155;
+      --chip-text: #e2e8f0;
+      --chip-hover: #475569;
+      --source-bg: rgba(15, 23, 42, 0.85);
+      --source-link: #38bdf8;
+      --blue: #2563eb;
+      --green: #059669;
+      --purple: #7c3aed;
+
+      /* Traffic-Light Colors (Dark) */
+      --safe-bg: #064e3b;
+      --safe-border: #10b981;
+      --caution-bg: #78350f;
+      --caution-border: #f59e0b;
+      --danger-bg: #7f1d1d;
+      --danger-border: #ef4444;
+    }
+
+    body.light-mode {
+      /* High-Contrast Warm Light Mode for Older Adults */
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --input-bg: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --input-border: #94a3b8;
+      --chip-bg: #e2e8f0;
+      --chip-text: #1e293b;
+      --chip-hover: #cbd5e1;
+      --source-bg: #ffffff;
+      --source-link: #1d4ed8;
+
+      /* Traffic-Light Colors (Light) */
+      --safe-bg: #dcfce7;
+      --safe-border: #16a34a;
+      --caution-bg: #fef3c7;
+      --caution-border: #d97706;
+      --danger-bg: #fee2e2;
+      --danger-border: #dc2626;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      padding: 24px; max-width: 900px; margin-inline: auto;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 16px; margin-bottom: 24px; flex-wrap: wrap;
+    }
+    .header-title { text-align: left; flex: 1; min-width: 240px; }
+    h1 { font-size: 2.2rem; margin: 0 0 6px; }
+    p.sub { font-size: 1.15rem; color: var(--muted); margin: 0; }
+
+    .theme-toggle-btn {
+      background: var(--card); color: var(--text); border: 2px solid var(--border);
+      padding: 12px 18px; border-radius: 14px; font-size: 1.05rem; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .theme-toggle-btn:hover { transform: scale(1.03); border-color: #38bdf8; }
+
+    /* Traffic-Light Verdict Box */
+    .verdict-box {
+      background: var(--card); border-radius: 18px; padding: 24px;
+      margin-bottom: 24px; border: 3px solid var(--border); text-align: center;
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }
+    .verdict-box.SAFE { border-color: var(--safe-border); background: var(--safe-bg); }
+    .verdict-box.CAUTION { border-color: var(--caution-border); background: var(--caution-bg); }
+    .verdict-box.DANGER { border-color: var(--danger-border); background: var(--danger-bg); }
+    .verdict-title { font-size: 1.6rem; font-weight: 800; margin: 0 0 10px; }
+    .verdict-text { font-size: 1.2rem; line-height: 1.5; margin: 0 0 10px; }
+    .verdict-advice { font-size: 1.1rem; font-weight: 700; opacity: 0.95; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+
+    button.big-btn {
+      width: 100%; padding: 22px 18px; font-size: 1.25rem; font-weight: 700;
+      border: none; border-radius: 16px; color: white; cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button.big-btn:hover { transform: scale(1.02); box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+    .btn-voice { background: var(--blue); }
+    .btn-check { background: var(--green); }
+    .btn-media { background: var(--purple); }
+    .btn-cursor { background: #334155; border: 2px solid #64748b !important; }
+    .btn-cursor.active { background: #0284c7; border-color: #38bdf8 !important; }
+
+    /* Cursor Style Selector Bar */
+    .cursor-options-bar {
+      background: var(--card); border-radius: 16px; padding: 16px 20px;
+      margin-bottom: 20px; border: 2px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    }
+    .cursor-opt-btn {
+      background: var(--input-bg); color: var(--text); border: 2px solid var(--input-border);
+      padding: 10px 16px; border-radius: 12px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .cursor-opt-btn.selected {
+      border-color: #2563eb; background: #1d4ed8; color: #ffffff;
+    }
+    .upload-cursor-label {
+      background: var(--input-bg); color: var(--text); border: 2px dashed var(--input-border);
+      padding: 10px 16px; border-radius: 12px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .upload-cursor-label.selected {
+      border-style: solid; border-color: #2563eb; background: #1d4ed8; color: #ffffff;
+    }
+
+    .panel {
+      background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 20px;
+      border: 2px solid var(--border);
+    }
+    textarea {
+      width: 100%; height: 110px; border-radius: 12px; border: 2px solid var(--input-border);
+      background: var(--input-bg); color: var(--text); font-size: 1.15rem; padding: 14px;
+      margin-bottom: 12px; resize: vertical;
+    }
+    .samples { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sample-chip {
+      background: var(--chip-bg); color: var(--chip-text); border: none; padding: 8px 14px;
+      border-radius: 999px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    }
+    .sample-chip:hover { background: var(--chip-hover); }
+
+    /* Custom Smooth Cursor Dot (3 Styles) */
+    #steady-dot {
+      position: fixed; pointer-events: none; transform: translate(-50%, -50%);
+      display: none; z-index: 9999; border-radius: 50%;
+      background-size: cover; background-position: center; background-repeat: no-repeat;
+    }
+
+    /* Style 1: Classic Blue */
+    #steady-dot.style-classic {
+      width: 34px; height: 34px;
+      background: rgba(37, 99, 235, 0.35);
+      border: 3px solid #2563eb;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.8);
+    }
+
+    /* Style 2: Glitter & Shiny */
+    @keyframes glitterPulse {
+      0%, 100% {
+        transform: translate(-50%, -50%) scale(1) rotate(0deg);
+        box-shadow: 0 0 16px #eab308, 0 0 30px #ec4899, inset 0 0 12px #ffffff;
+      }
+      50% {
+        transform: translate(-50%, -50%) scale(1.16) rotate(180deg);
+        box-shadow: 0 0 24px #ffffff, 0 0 40px #facc15, inset 0 0 16px #ec4899;
+      }
+    }
+    #steady-dot.style-glitter {
+      width: 44px; height: 44px;
+      background: radial-gradient(circle, rgba(255,255,255,0.95) 10%, rgba(253,224,71,0.75) 45%, rgba(244,114,182,0.55) 80%);
+      border: 3px dashed #eab308;
+      animation: glitterPulse 1.4s infinite ease-in-out;
+    }
+    .sparkle-particle {
+      position: fixed; pointer-events: none; border-radius: 50%;
+      z-index: 9998; animation: sparkleFade 0.65s forwards ease-out;
+    }
+    @keyframes sparkleFade {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -140%) scale(0.2); }
+    }
+
+    /* Style 3: Custom Uploaded Image Inside Circle */
+    #steady-dot.style-photo {
+      width: 64px; height: 64px;
+      border: 4px solid #2563eb;
+      box-shadow: 0 0 0 3px #ffffff, 0 6px 20px rgba(0, 0, 0, 0.55);
+    }
+
+    .scam-link-box {
+      margin-top: 14px; padding: 14px; border-radius: 12px;
+      background: var(--input-bg); border: 2px dashed var(--input-border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .danger-link-btn {
+      background: #dc2626; color: white; border: none; padding: 12px 18px;
+      border-radius: 10px; font-size: 1.05rem; font-weight: 700; cursor: pointer;
+    }
+    .danger-link-btn.locked {
+      background: #64748b; text-decoration: line-through; cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div id="steady-dot" class="style-classic"></div>
+
+  <header>
+    <div class="header-title">
+      <h1>Beside You</h1>
+      <p class="sub">Steadying your cursor, checking WhatsApp forwards against trusted sources, and keeping you safe.</p>
+    </div>
+    <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()">☀️ Light Mode</button>
+  </header>
+
+  <!-- Traffic-Light Verdict Banner -->
+  <div id="verdictBox" class="verdict-box">
+    <div id="verdictTitle" class="verdict-title">Hello! I am right beside you.</div>
+    <div id="verdictText" class="verdict-text">Paste any WhatsApp group forward, everyday question, or email below, and I will check it with trusted sources.</div>
+    <div id="verdictAdvice" class="verdict-advice"></div>
+    <div id="newsSourcesBox" style="margin-top:16px; text-align:left;"></div>
+  </div>
+
+  <!-- Primary Action Buttons -->
+  <div class="grid">
+    <button class="big-btn btn-voice" onclick="startVoiceAssistant()">🎤 Speak to Beside You</button>
+    <button id="cursorToggleBtn" class="big-btn btn-cursor" onclick="toggleSteadyCursor()">🖱️ Steady Cursor: OFF</button>
+  </div>
+
+  <!-- 3 Cursor Appearance Options -->
+  <div class="cursor-options-bar">
+    <span style="font-weight:700; color:var(--muted); margin-right:4px;">Cursor Look:</span>
+    <button id="optClassic" class="cursor-opt-btn selected" onclick="setCursorStyle('classic')">🔵 Classic Blue</button>
+    <button id="optGlitter" class="cursor-opt-btn" onclick="setCursorStyle('glitter')">✨ Glitter &amp; Shiny</button>
+    <label id="optPhotoLabel" class="upload-cursor-label" for="cursorPhotoInput">
+      🖼️ Upload Photo in Circle
+    </label>
+    <input type="file" id="cursorPhotoInput" accept="image/*" style="display:none;" onchange="handleCursorPhotoUpload(event)" />
+  </div>
+
+  <!-- Email & WhatsApp Forward Checker -->
+  <div class="panel">
+    <h2 style="margin-top:0; font-size:1.35rem;">1. Verify WhatsApp Forward, Everyday Fact, or Email</h2>
+    <div class="samples">
+      <button class="sample-chip" onclick="fillSample('true_everyday')">Try True Everyday Fact (Green)</button>
+      <button class="sample-chip" onclick="fillSample('myth')">Try Fake WhatsApp Myth (Red)</button>
+      <button class="sample-chip" onclick="fillSample('bank')">Try Fake Bank Scam (Red)</button>
+    </div>
+    <textarea id="msgInput" placeholder="Paste any forwarded WhatsApp message, news headline, or everyday question here..."></textarea>
+    <button class="big-btn btn-check" onclick="checkMessage()">🛡️ Check If This Is True or False</button>
+
+    <div class="scam-link-box">
+      <span>Simulated link inside message: <strong>http://verify-bank-account-now.xyz</strong></span>
+      <button id="simulatedLinkBtn" class="danger-link-btn" onclick="handleSimulatedLink()">Open Link</button>
+    </div>
+  </div>
+
+  <!-- Deepfake & Screenshot Detector -->
+  <div class="panel">
+    <h2 style="margin-top:0; font-size:1.35rem;">2. Check Photo or Video Screenshot for Deepfakes</h2>
+    <input type="file" id="mediaInput" accept="image/*" style="font-size:1.1rem; margin-bottom:14px; display:block;" />
+    <button class="big-btn btn-media" onclick="checkMedia()">👁️ Check Image for AI / Deepfakes</button>
+  </div>
+
+  <script>
+    let steadyEnabled = false;
+    let cursorStyle = "classic"; // 'classic' | 'glitter' | 'photo'
+    let customCursorPhotoUrl = "";
+    let scamBlocked = false;
+    let targetX = window.innerWidth / 2;
+    let targetY = window.innerHeight / 2;
+    let smoothX = targetX;
+    let smoothY = targetY;
+    let lastSparkleTime = 0;
+
+    // Theme Management (Light / Dark Mode)
+    function applyTheme(mode) {
+      const btn = document.getElementById("themeToggleBtn");
+      if (mode === "light") {
+        document.body.classList.add("light-mode");
+        btn.innerText = "🌙 Dark Mode";
+      } else {
+        document.body.classList.remove("light-mode");
+        btn.innerText = "☀️ Light Mode";
+      }
+      localStorage.setItem("besideYouTheme", mode);
+    }
+
+    function toggleTheme() {
+      const isLight = document.body.classList.contains("light-mode");
+      const nextMode = isLight ? "dark" : "light";
+      applyTheme(nextMode);
+      speak(nextMode === "light" ? "Switched to bright light mode." : "Switched to dark mode.");
+    }
+
+    // Load saved theme on page open
+    const savedTheme = localStorage.getItem("besideYouTheme") || "dark";
+    applyTheme(savedTheme);
+
+    function speak(text) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function updateVerdict(data) {
+      const box = document.getElementById("verdictBox");
+      box.className = "verdict-box " + data.risk_level;
+      document.getElementById("verdictTitle").innerText = data.title;
+      document.getElementById("verdictText").innerText = data.explanation;
+      document.getElementById("verdictAdvice").innerText = data.advice;
+
+      const sourcesBox = document.getElementById("newsSourcesBox");
+      if (data.sources && data.sources.length > 0) {
+        sourcesBox.innerHTML =
+          `<div style="font-weight:700; margin-bottom:8px; font-size:1.05rem;">📰 Trusted Sources Checked:</div>` +
+          data.sources
+            .map(
+              (s) => `
+              <a href="${s.link}" target="_blank" style="display:block; background:var(--source-bg); color:var(--source-link); padding:12px 14px; border-radius:10px; margin-bottom:8px; text-decoration:none; font-weight:700; border:2px solid var(--border);">
+                ${s.publisher}: ${s.title} ↗
+              </a>`
+            )
+            .join("");
+      } else {
+        sourcesBox.innerHTML = "";
+      }
+
+      const linkBtn = document.getElementById("simulatedLinkBtn");
+      if (data.risk_level === "DANGER") {
+        scamBlocked = true;
+        linkBtn.classList.add("locked");
+        linkBtn.innerText = "🚫 Blocked by Beside You";
+      } else {
+        scamBlocked = false;
+        linkBtn.classList.remove("locked");
+        linkBtn.innerText = "Open Link";
+      }
+
+      speak(`${data.title}. ${data.explanation} ${data.advice}`);
+    }
+
+    function handleSimulatedLink() {
+      if (scamBlocked) {
+        speak("Stop! I locked this link because the message looks like a scam.");
+        alert("Beside You Cursor Shield blocked this click to protect you from a scam!");
+      } else {
+        alert("Link opened (no danger flagged).");
+      }
+    }
+
+    function fillSample(type) {
+      const box = document.getElementById("msgInput");
+      if (type === "true_everyday") {
+        box.value = "Fish and chips is very popular in the United Kingdom";
+      } else if (type === "myth") {
+        box.value = "Kabaddi is the official national sport of India";
+      } else {
+        box.value = "URGENT: Your bank account will be suspended in 2 hours. Verify your PIN and OTP immediately.";
+      }
+    }
+
+    async function checkMessage() {
+      const text = document.getElementById("msgInput").value;
+      document.getElementById("verdictTitle").innerText = "Checking Trusted News & Knowledge Sources...";
+      const formData = new FormData();
+      formData.append("content", text);
+      const res = await fetch("/api/check-text", { method: "POST", body: formData });
+      const data = await res.json();
+      updateVerdict(data);
+    }
+
+    async function checkMedia() {
+      const fileInput = document.getElementById("mediaInput");
+      if (!fileInput.files.length) {
+        alert("Please choose a photo or screenshot first.");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      const res = await fetch("/api/check-media", { method: "POST", body: formData });
+      const data = await res.json();
+      updateVerdict(data);
+    }
+
+    function startVoiceAssistant() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Voice recognition works best in Google Chrome or Edge.");
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-US";
+      document.getElementById("verdictTitle").innerText = "Listening... Speak now";
+      recognition.start();
+
+      recognition.onresult = (event) => {
+        const cmd = event.results[0][0].transcript.toLowerCase();
+        document.getElementById("verdictText").innerText = `You said: "${cmd}"`;
+
+        if (cmd.includes("light mode") || cmd.includes("bright")) {
+          applyTheme("light");
+          speak("Switched to light mode.");
+        } else if (cmd.includes("dark mode")) {
+          applyTheme("dark");
+          speak("Switched to dark mode.");
+        } else if (cmd.includes("check") || cmd.includes("scam") || cmd.includes("message") || cmd.includes("real") || cmd.includes("news")) {
+          checkMessage();
+        } else if (cmd.includes("glitter") || cmd.includes("shiny")) {
+          setCursorStyle("glitter");
+        } else if (cmd.includes("steady") || cmd.includes("cursor") || cmd.includes("mouse")) {
+          if (!steadyEnabled) toggleSteadyCursor();
+        } else if (cmd.includes("whatsapp")) {
+          speak("Opening WhatsApp Web in a new tab.");
+          window.open("https://web.whatsapp.com", "_blank");
+        } else if (cmd.includes("email") || cmd.includes("gmail")) {
+          speak("Opening your email in a new tab.");
+          window.open("https://mail.google.com", "_blank");
+        } else {
+          speak("You can say check this message, switch to light mode, turn on glitter cursor, or open WhatsApp.");
+        }
+      };
+    }
+
+    // Cursor Mode & 3 Visual Styles
+    function setCursorStyle(style) {
+      if (style === "photo" && !customCursorPhotoUrl) {
+        document.getElementById("cursorPhotoInput").click();
+        return;
+      }
+      cursorStyle = style;
+      const dot = document.getElementById("steady-dot");
+      dot.className = "style-" + style;
+
+      if (style === "photo" && customCursorPhotoUrl) {
+        dot.style.backgroundImage = `url('${customCursorPhotoUrl}')`;
+      } else {
+        dot.style.backgroundImage = "none";
+      }
+
+      document.getElementById("optClassic").classList.toggle("selected", style === "classic");
+      document.getElementById("optGlitter").classList.toggle("selected", style === "glitter");
+      document.getElementById("optPhotoLabel").classList.toggle("selected", style === "photo");
+
+      if (!steadyEnabled) {
+        toggleSteadyCursor(true);
+      }
+    }
+
+    function handleCursorPhotoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        customCursorPhotoUrl = e.target.result;
+        document.getElementById("optPhotoLabel").innerText = "🖼️ Custom Photo Active";
+        setCursorStyle("photo");
+        speak("Your custom photo is now inside the cursor circle.");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleSteadyCursor(silent = false) {
+      steadyEnabled = !steadyEnabled;
+      const btn = document.getElementById("cursorToggleBtn");
+      const dot = document.getElementById("steady-dot");
+      if (steadyEnabled) {
+        btn.classList.add("active");
+        btn.innerText = "🖱️ Steady Cursor: ON";
+        dot.style.display = "block";
+        if (!silent) speak("Steady cursor guide is now active.");
+      } else {
+        btn.classList.remove("active");
+        btn.innerText = "🖱️ Steady Cursor: OFF";
+        dot.style.display = "none";
+        if (!silent) speak("Steady cursor guide turned off.");
+      }
+    }
+
+    function spawnGlitterSparkle(x, y) {
+      const now = Date.now();
+      if (now - lastSparkleTime < 45) return;
+      lastSparkleTime = now;
+
+      const spark = document.createElement("div");
+      spark.className = "sparkle-particle";
+      const size = Math.floor(Math.random() * 8) + 6;
+      const colors = ["#fde047", "#ffffff", "#f472b6", "#38bdf8"];
+      spark.style.width = size + "px";
+      spark.style.height = size + "px";
+      spark.style.background = colors[Math.floor(Math.random() * colors.length)];
+      spark.style.boxShadow = "0 0 8px #fde047";
+      spark.style.left = (x + (Math.random() * 26 - 13)) + "px";
+      spark.style.top = (y + (Math.random() * 26 - 13)) + "px";
+      document.body.appendChild(spark);
+      setTimeout(() => spark.remove(), 650);
+    }
+
+    window.addEventListener("mousemove", (e) => {
+      targetX = e.clientX;
+      targetY = e.clientY;
+    });
+
+    function animateCursor() {
+      if (steadyEnabled) {
+        smoothX += 0.15 * (targetX - smoothX);
+        smoothY += 0.15 * (targetY - smoothY);
+        const dot = document.getElementById("steady-dot");
+        dot.style.left = smoothX + "px";
+        dot.style.top = smoothY + "px";
+
+        if (cursorStyle === "glitter") {
+          spawnGlitterSparkle(smoothX, smoothY);
+        }
+      }
+      requestAnimationFrame(animateCursor);
+    }
+    animateCursor();
+  </script>
+</body>
+</html>
