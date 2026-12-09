@@ -5,6 +5,13 @@
 
 It brings together real-time phishing link defense, neural deepfake detection, multi-region news fact-checking, conversational voice control, and tremor-smoothing cursor accessibility on **one high-contrast screen with zero hidden menus**.
 
+## 🌐 Live Demo (No Download Required)
+
+Don't want to download or set anything up locally? Use the live web app directly in your browser:
+
+👉 **[Open Beside You Live](https://ljxja4r7-fastapi-beside-you.htz-nuern-test-2.websson.cloud)**[cite: 4]
+
+*(Note: AI chat responses require running locally with Ollama `qwen3:4b`, while phishing link scanning, deepfake image detection, and security feeds work directly on the live link.)*
 ---
 
 ## Core Features & How AI Is Used
