@@ -71,9 +71,26 @@
     h1 { font-size: 2.2rem; margin: 0 0 6px; }
     p.sub { font-size: 1.15rem; color: var(--muted); margin: 0; }
 
+    .header-controls {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    }
+
+    .control-pill-group {
+      display: inline-flex; background: var(--card); border: 2px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+    }
+    .voice-gender-btn {
+      background: transparent; color: var(--text); border: none;
+      padding: 12px 14px; font-size: 1rem; font-weight: 700; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .voice-gender-btn.selected {
+      background: #2563eb; color: #ffffff;
+    }
+
     .theme-toggle-btn {
       background: var(--card); color: var(--text); border: 2px solid var(--border);
-      padding: 12px 18px; border-radius: 14px; font-size: 1.05rem; font-weight: 700;
+      padding: 12px 16px; border-radius: 14px; font-size: 1rem; font-weight: 700;
       cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
       box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     }
@@ -107,6 +124,23 @@
     .btn-media { background: var(--purple); }
     .btn-cursor { background: #334155; border: 2px solid #64748b !important; }
     .btn-cursor.active { background: #0284c7; border-color: #38bdf8 !important; }
+
+    /* Dictation Button inside Fact-Checker */
+    .btn-dictate {
+      background: #0284c7; color: white; border: none;
+      padding: 14px 18px; border-radius: 12px; font-size: 1.1rem; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      margin-bottom: 12px; transition: all 0.15s ease;
+    }
+    .btn-dictate:hover { background: #0369a1; }
+    .btn-dictate.recording {
+      background: #dc2626;
+      animation: pulseMic 1.2s infinite ease-in-out;
+    }
+    @keyframes pulseMic {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+      50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+    }
 
     /* Cursor Style Selector Bar */
     .cursor-options-bar {
@@ -215,15 +249,22 @@
   <header>
     <div class="header-title">
       <h1>Beside You</h1>
-      <p class="sub">Steadying your cursor, checking WhatsApp forwards against trusted sources, and keeping you safe.</p>
+      <p class="sub">Steadying your cursor, checking forwards against trusted sources, and keeping you safe.</p>
     </div>
-    <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()">☀️ Light Mode</button>
+
+    <div class="header-controls">
+      <div class="control-pill-group" role="group" aria-label="Voice Gender">
+        <button id="voiceFemaleBtn" class="voice-gender-btn selected" onclick="setVoiceGender('female')">👩 Female Voice</button>
+        <button id="voiceMaleBtn" class="voice-gender-btn" onclick="setVoiceGender('male')">👨 Male Voice</button>
+      </div>
+      <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()">☀️ Light Mode</button>
+    </div>
   </header>
 
   <!-- Traffic-Light Verdict Banner -->
   <div id="verdictBox" class="verdict-box">
     <div id="verdictTitle" class="verdict-title">Hello! I am right beside you.</div>
-    <div id="verdictText" class="verdict-text">Paste any WhatsApp group forward, everyday question, or email below, and I will check it with trusted sources.</div>
+    <div id="verdictText" class="verdict-text">Paste or speak any WhatsApp group forward, everyday question, or email below, and I will check it with trusted sources.</div>
     <div id="verdictAdvice" class="verdict-advice"></div>
     <div id="newsSourcesBox" style="margin-top:16px; text-align:left;"></div>
   </div>
@@ -249,11 +290,20 @@
   <div class="panel">
     <h2 style="margin-top:0; font-size:1.35rem;">1. Verify WhatsApp Forward, Everyday Fact, or Email</h2>
     <div class="samples">
-      <button class="sample-chip" onclick="fillSample('true_everyday')">Try True Everyday Fact (Green)</button>
-      <button class="sample-chip" onclick="fillSample('myth')">Try Fake WhatsApp Myth (Red)</button>
-      <button class="sample-chip" onclick="fillSample('bank')">Try Fake Bank Scam (Red)</button>
+      <button class="sample-chip" onclick="fillSample('uk_true')">🇬🇧 UK Fact (Green)</button>
+      <button class="sample-chip" onclick="fillSample('bd_true')">🇧🇩 Bangladesh Fact (Green)</button>
+      <button class="sample-chip" onclick="fillSample('in_myth')">🇮🇳 India Kabaddi Myth (Red)</button>
+      <button class="sample-chip" onclick="fillSample('scam')">🚨 Bank / Wallet Scam (Red)</button>
     </div>
-    <textarea id="msgInput" placeholder="Paste any forwarded WhatsApp message, news headline, or everyday question here..."></textarea>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      <button id="dictateMsgBtn" class="btn-dictate" onclick="dictateMessageToCheck()">
+        🎙️ Speak Message Instead of Typing
+      </button>
+      <button class="sample-chip" onclick="document.getElementById('msgInput').value=''">Clear Box</button>
+    </div>
+
+    <textarea id="msgInput" placeholder="Paste any message here, or press 'Speak Message Instead of Typing' above and say it out loud..."></textarea>
     <button class="big-btn btn-check" onclick="checkMessage()">🛡️ Check If This Is True or False</button>
 
     <div class="scam-link-box">
@@ -279,6 +329,59 @@
     let smoothX = targetX;
     let smoothY = targetY;
     let lastSparkleTime = 0;
+    let activeDictation = null;
+
+    // Voice Gender Management ('female' | 'male')
+    let voiceGender = localStorage.getItem("besideYouVoiceGender") || "female";
+    let availableVoices = [];
+
+    function loadVoices() {
+      availableVoices = window.speechSynthesis.getVoices();
+    }
+    loadVoices();
+    if (window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function setVoiceGender(gender, announce = true) {
+      voiceGender = gender;
+      localStorage.setItem("besideYouVoiceGender", gender);
+      document.getElementById("voiceFemaleBtn").classList.toggle("selected", gender === "female");
+      document.getElementById("voiceMaleBtn").classList.toggle("selected", gender === "male");
+      if (announce) {
+        speak(gender === "female" ? "Female voice selected." : "Male voice selected.");
+      }
+    }
+    setVoiceGender(voiceGender, false);
+
+    function pickBestVoice(gender) {
+      if (!availableVoices.length) loadVoices();
+      const enVoices = availableVoices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+      const pool = enVoices.length ? enVoices : availableVoices;
+
+      const femaleHints = ["female", "samantha", "victoria", "karen", "moira", "tessa", "fiona", "serena", "kate", "zira", "aria", "jenny", "libby", "sonia", "google uk english female"];
+      const maleHints = ["male", "daniel", "alex", "fred", "oliver", "arthur", "tom", "lee", "rishi", "david", "mark", "ryan", "guy", "google uk english male"];
+
+      const hints = gender === "female" ? femaleHints : maleHints;
+      for (const hint of hints) {
+        const match = pool.find((v) => v.name.toLowerCase().includes(hint));
+        if (match) return match;
+      }
+      return pool[0] || null;
+    }
+
+    function speak(text) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const chosenVoice = pickBestVoice(voiceGender);
+      if (chosenVoice) {
+        utter.voice = chosenVoice;
+      }
+      // Subtle pitch distinction if OS only has one default voice installed
+      utter.pitch = voiceGender === "male" ? 0.85 : 1.08;
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
 
     // Theme Management (Light / Dark Mode)
     function applyTheme(mode) {
@@ -300,16 +403,8 @@
       speak(nextMode === "light" ? "Switched to bright light mode." : "Switched to dark mode.");
     }
 
-    // Load saved theme on page open
     const savedTheme = localStorage.getItem("besideYouTheme") || "dark";
     applyTheme(savedTheme);
-
-    function speak(text) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.92;
-      window.speechSynthesis.speak(utter);
-    }
 
     function updateVerdict(data) {
       const box = document.getElementById("verdictBox");
@@ -359,12 +454,14 @@
 
     function fillSample(type) {
       const box = document.getElementById("msgInput");
-      if (type === "true_everyday") {
+      if (type === "uk_true") {
         box.value = "Fish and chips is very popular in the United Kingdom";
-      } else if (type === "myth") {
+      } else if (type === "bd_true") {
+        box.value = "Sundarbans is the largest mangrove forest in Bangladesh";
+      } else if (type === "in_myth") {
         box.value = "Kabaddi is the official national sport of India";
       } else {
-        box.value = "URGENT: Your bank account will be suspended in 2 hours. Verify your PIN and OTP immediately.";
+        box.value = "URGENT: Your bank and bKash account will be suspended in 2 hours. Verify your PIN and OTP immediately.";
       }
     }
 
@@ -391,6 +488,69 @@
       updateVerdict(data);
     }
 
+    // Dedicated Dictation Mode: Speak the message to check instead of typing
+    function dictateMessageToCheck() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Voice dictation works best in Google Chrome or Edge.");
+        return;
+      }
+
+      const btn = document.getElementById("dictateMsgBtn");
+      const msgBox = document.getElementById("msgInput");
+
+      if (activeDictation) {
+        activeDictation.stop();
+        return;
+      }
+
+      const recognition = new SpeechRecognition();
+      activeDictation = recognition;
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      btn.classList.add("recording");
+      btn.innerText = "🔴 Listening... Speak your message now (Click to stop)";
+      msgBox.value = "";
+      msgBox.placeholder = "Listening to your voice...";
+
+      let finalSpokenText = "";
+
+      recognition.onresult = (event) => {
+        let interimText = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalSpokenText += transcript + " ";
+          } else {
+            interimText += transcript;
+          }
+        }
+        msgBox.value = (finalSpokenText + interimText).trim();
+      };
+
+      recognition.onend = () => {
+        activeDictation = null;
+        btn.classList.remove("recording");
+        btn.innerText = "🎙️ Speak Message Instead of Typing";
+        msgBox.placeholder = "Paste any message here, or press 'Speak Message Instead of Typing' above and say it out loud...";
+
+        if (msgBox.value.trim().length > 0) {
+          checkMessage();
+        }
+      };
+
+      recognition.onerror = () => {
+        activeDictation = null;
+        btn.classList.remove("recording");
+        btn.innerText = "🎙️ Speak Message Instead of Typing";
+      };
+
+      recognition.start();
+    }
+
+    // Main Voice Assistant (Handles commands, voice gender switching, AND spoken claims)
     function startVoiceAssistant() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
@@ -399,33 +559,40 @@
       }
       const recognition = new SpeechRecognition();
       recognition.lang = "en-US";
-      document.getElementById("verdictTitle").innerText = "Listening... Speak now";
+      document.getElementById("verdictTitle").innerText = "Listening... Speak a command or a message to check";
       recognition.start();
 
       recognition.onresult = (event) => {
-        const cmd = event.results[0][0].transcript.toLowerCase();
-        document.getElementById("verdictText").innerText = `You said: "${cmd}"`;
+        const rawTranscript = event.results[0][0].transcript.trim();
+        const cmd = rawTranscript.toLowerCase();
+        document.getElementById("verdictText").innerText = `You said: "${rawTranscript}"`;
 
-        if (cmd.includes("light mode") || cmd.includes("bright")) {
+        if (cmd === "check this message" || cmd === "check message" || cmd === "verify this") {
+          checkMessage();
+        } else if (cmd.includes("male voice") || cmd.includes("man voice")) {
+          setVoiceGender("male");
+        } else if (cmd.includes("female voice") || cmd.includes("woman voice")) {
+          setVoiceGender("female");
+        } else if (cmd.includes("light mode") || cmd.includes("bright mode")) {
           applyTheme("light");
           speak("Switched to light mode.");
         } else if (cmd.includes("dark mode")) {
           applyTheme("dark");
           speak("Switched to dark mode.");
-        } else if (cmd.includes("check") || cmd.includes("scam") || cmd.includes("message") || cmd.includes("real") || cmd.includes("news")) {
-          checkMessage();
         } else if (cmd.includes("glitter") || cmd.includes("shiny")) {
           setCursorStyle("glitter");
-        } else if (cmd.includes("steady") || cmd.includes("cursor") || cmd.includes("mouse")) {
+        } else if (cmd.includes("steady cursor") || cmd.includes("turn on cursor") || cmd.includes("mouse guide")) {
           if (!steadyEnabled) toggleSteadyCursor();
-        } else if (cmd.includes("whatsapp")) {
+        } else if (cmd.includes("open whatsapp")) {
           speak("Opening WhatsApp Web in a new tab.");
           window.open("https://web.whatsapp.com", "_blank");
-        } else if (cmd.includes("email") || cmd.includes("gmail")) {
+        } else if (cmd.includes("open email") || cmd.includes("open gmail")) {
           speak("Opening your email in a new tab.");
           window.open("https://mail.google.com", "_blank");
         } else {
-          speak("You can say check this message, switch to light mode, turn on glitter cursor, or open WhatsApp.");
+          const cleanedClaim = rawTranscript.replace(/^(check if|verify if|is it true that|tell me if)\s+/i, "");
+          document.getElementById("msgInput").value = cleanedClaim;
+          checkMessage();
         }
       };
     }
