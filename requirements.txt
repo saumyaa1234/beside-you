@@ -1,0 +1,17 @@
+cat << 'EOF' > requirements.txt
+fastapi
+uvicorn
+python-multipart
+jinja2
+onnxruntime
+transformers
+torch
+torchvision
+opencv-python-headless
+pillow
+feedparser
+requests
+pydantic
+ollama
+EOF
+git add requirements.txt && git commit -m "Add requirements.txt" && git push
