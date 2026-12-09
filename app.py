@@ -3,12 +3,14 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from pathlib import Path
 import cv2
 import feedparser
 import numpy as np
 import requests
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
@@ -33,7 +35,33 @@ except Exception as e:
     DEEPFAKE_LOAD_ERROR = str(e)
     print(f"WARNING: Could not load neural deepfake model: {DEEPFAKE_LOAD_ERROR}")
 
-app = FastAPI(title="Beside You — India, Bangladesh, UK & Global Trusted Fact-Checker")
+# Load Second Cursor ONNX Phishing Link Detector (ml/features.py + ml/artifacts/model.onnx)
+PHISHING_EXTRACTOR = None
+PHISHING_SESSION = None
+PHISHING_LOAD_ERROR = ""
+try:
+    import onnxruntime as ort
+    from ml.features import FeatureExtractor, extract_host
+
+    _config_path = Path("ml/artifacts/feature_config.json")
+    _model_path = Path("ml/artifacts/model.onnx")
+    if _config_path.exists() and _model_path.exists():
+        PHISHING_EXTRACTOR = FeatureExtractor.from_file(_config_path)
+        PHISHING_SESSION = ort.InferenceSession(str(_model_path), providers=["CPUExecutionProvider"])
+        print("Second Cursor ONNX phishing link detector loaded successfully!")
+    else:
+        PHISHING_LOAD_ERROR = "ml/artifacts/feature_config.json or model.onnx not found"
+except Exception as e:
+    PHISHING_LOAD_ERROR = str(e)
+    print(f"WARNING: Could not load Second Cursor phishing detector: {PHISHING_LOAD_ERROR}")
+
+app = FastAPI(title="Beside You — Trusted Scam, Deepfake, Phishing & Voice Companion")
+
+if Path("static").exists():
+    app.mount("/static", StaticFiles(directory="static"), name="static")
+
+if Path("extension").exists():
+    app.mount("/extension", StaticFiles(directory="extension", html=True), name="extension")
 
 
 class NewsSource(BaseModel):
@@ -48,6 +76,10 @@ class Verdict(BaseModel):
     explanation: str
     advice: str
     sources: list[NewsSource] = []
+
+
+class UrlCheckRequest(BaseModel):
+    url: str
 
 
 class ChatTurn(BaseModel):
@@ -146,6 +178,70 @@ TRUSTED_DOMAIN_LABELS = {
     "gov.uk": "GOV.UK",
     "mayoclinic.org": "Mayo Clinic",
 }
+
+URL_REGEX = re.compile(
+    r"(?:https?://[^\s<>\"']+|www\.[^\s<>\"']+|\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\b(?:/[^\s<>\"']*)?)"
+)
+
+
+def extract_urls_from_text(text: str) -> list[str]:
+    candidates = URL_REGEX.findall(text)
+    cleaned_urls = []
+    for raw in candidates:
+        u = raw.rstrip(".,;:!?)")
+        if "@" in u and "://" not in u:
+            continue
+        if len(u) >= 4:
+            cleaned_urls.append(u)
+    return list(dict.fromkeys(cleaned_urls))
+
+
+def score_url_with_second_cursor(url: str) -> dict:
+    """Runs Second Cursor's ONNX model + explicit hostname rules on a URL."""
+    if PHISHING_EXTRACTOR is None or PHISHING_SESSION is None:
+        return {"available": False, "error": PHISHING_LOAD_ERROR}
+
+    host = extract_host(url)
+    domain = PHISHING_EXTRACTOR.model_input(url)
+    vec = np.array([PHISHING_EXTRACTOR.extract(url)], dtype=np.float32)
+
+    input_name = PHISHING_SESSION.get_inputs()[0].name
+    outputs = PHISHING_SESSION.run(None, {input_name: vec})
+
+    phish_prob = 0.0
+    for out in outputs:
+        if isinstance(out, list) and len(out) > 0 and isinstance(out[0], dict):
+            prob_map = out[0]
+            phish_prob = float(prob_map.get(1, prob_map.get("1", prob_map.get("phishing", 0.0))))
+            break
+        if isinstance(out, np.ndarray):
+            if out.ndim == 2 and out.shape[1] >= 2:
+                phish_prob = float(out[0][1])
+                break
+            if out.ndim == 1 and out.size == 1:
+                phish_prob = float(out[0])
+
+    parts = PHISHING_EXTRACTOR.split_host(host)
+    impersonation = False
+    if not parts["is_ip"]:
+        tokens = set(t for t in re.split(r"[^a-z]+", host) if t)
+        for b in PHISHING_EXTRACTOR.brands:
+            hit = (b in host) if len(b) >= 5 else (b in tokens)
+            if hit and parts["sld"] != b:
+                impersonation = True
+                break
+
+    if impersonation or parts["is_ip"] == 1 or "xn--" in host:
+        phish_prob = max(phish_prob, 0.88)
+
+    return {
+        "available": True,
+        "url": url,
+        "host": host,
+        "domain": domain,
+        "phish_prob": phish_prob,
+        "impersonation": impersonation,
+    }
 
 
 def normalize_and_extract_keywords(text: str) -> list[str]:
@@ -260,7 +356,6 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]
 
 
 def extract_face_crop(pil_img: Image.Image) -> Image.Image | None:
-    """Extracts a padded square face crop for the 224x224 Vision Transformer deepfake model."""
     rgb = np.array(pil_img)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -276,7 +371,6 @@ def extract_face_crop(pil_img: Image.Image) -> Image.Image | None:
 
 
 def score_image_with_vit(pil_img: Image.Image) -> float:
-    """Runs prithivMLmods/Deep-Fake-Detector-v2-Model and returns probability of Deepfake (0.0 to 1.0)."""
     preds = DEEPFAKE_PIPELINE(pil_img)
     for item in preds:
         label = item["label"].strip().lower()
@@ -290,6 +384,45 @@ def score_image_with_vit(pil_img: Image.Image) -> float:
 @app.get("/")
 async def home():
     return FileResponse("templates/index.html")
+
+
+@app.post("/api/check-url", response_model=Verdict)
+async def check_url_endpoint(req: UrlCheckRequest):
+    res = score_url_with_second_cursor(req.url.strip())
+    if not res.get("available"):
+        return Verdict(
+            risk_level="CAUTION",
+            title="ORANGE: Link Scanner Not Ready",
+            explanation=f"Install onnxruntime so the Second Cursor link scanner can run ({res.get('error', '')}).",
+            advice="Run: pip install onnxruntime",
+            sources=[],
+        )
+
+    pct = round(res["phish_prob"] * 100)
+    if res["phish_prob"] >= 0.65:
+        reason = "brand impersonation inside the web address" if res["impersonation"] else "suspicious domain patterns"
+        return Verdict(
+            risk_level="DANGER",
+            title=f"RED ALERT: Dangerous Phishing Link Detected ({pct}% Risk)",
+            explanation=f"Second Cursor AI inspected '{res['host']}' and detected {reason}. Scammers use links like this to steal bank passwords or personal details.",
+            advice="Do NOT tap or open this link. Delete the message right away.",
+            sources=[],
+        )
+    if res["phish_prob"] >= 0.35:
+        return Verdict(
+            risk_level="CAUTION",
+            title=f"ORANGE: Unfamiliar Link ({pct}% Risk) — Be Careful",
+            explanation=f"The website '{res['domain']}' shows some unusual patterns and is not a standard verified portal.",
+            advice="Do not enter passwords, OTP codes, or card numbers on this site.",
+            sources=[],
+        )
+    return Verdict(
+        risk_level="SAFE",
+        title=f"GREEN: Link Structure Looks Safe ({100 - pct}% Clean)",
+        explanation=f"Second Cursor AI scanned '{res['domain']}' and found no phishing or brand-impersonation tricks.",
+        advice="Still, never share your OTP or bank PIN with anyone.",
+        sources=[],
+    )
 
 
 @app.post("/api/chat", response_model=ChatResponse)
@@ -322,8 +455,8 @@ async def conversational_chat(req: ChatRequest):
 
     if re.search(r"\b(fact check|check a message|verify a message|check this forward|is it true or false)\b", cmd):
         return ChatResponse(
-            title="Use 'Speak Message Instead of Typing' Below",
-            reply="I would love to verify that for you! Please tap the blue 'Speak Message Instead of Typing' button in Section 1 below and read the message out loud.",
+            title="Use 'Speak Message' Below",
+            reply="I would love to verify that for you! Please tap the 'Speak Message' button in Section 1 below and read the message out loud.",
             action="guide_factcheck",
         )
 
@@ -334,9 +467,8 @@ async def conversational_chat(req: ChatRequest):
                     "role": "system",
                     "content": (
                         "You are Beside You, a warm, empathetic, intelligent conversational companion for older and disabled computer users. "
-                        "Read the conversation history carefully. NEVER repeat a question you already asked (like 'How are you doing?'). "
-                        "Directly acknowledge what the user actually said—if they told you how they feel, respond with genuine empathy and a relevant follow-up thought or gentle question about what they just shared. "
-                        "Keep your answer natural, warm, and concise (2 to 3 spoken sentences)."
+                        "Read the conversation history carefully. NEVER repeat a question you already asked. "
+                        "Directly acknowledge what the user actually said and keep your answer natural, warm, and concise (2 to 3 spoken sentences)."
                     ),
                 }
             ]
@@ -351,8 +483,6 @@ async def conversational_chat(req: ChatRequest):
                 return ChatResponse(title="Beside You", reply=reply_text, action="none")
         except Exception:
             pass
-
-    past_assistant_text = " ".join(t.content.lower() for t in req.history if t.role == "assistant")
 
     if any(w in cmd for w in ["tired", "exhausted", "sleepy", "fatigued"]):
         return ChatResponse(
@@ -369,24 +499,13 @@ async def conversational_chat(req: ChatRequest):
             title="So Glad to Hear That!",
             reply="I am really glad to hear you are feeling good! Are you planning anything relaxing today, or working on something on your computer?",
         )
-    if "how are you" in cmd or "how r u" in cmd:
-        return ChatResponse(
-            title="Doing Great, Thank You!",
-            reply="I am doing very well, thank you for asking! I always enjoy chatting with you. What have you been up to today?",
-        )
     if "time" in cmd:
         now_t = datetime.now().strftime("%I:%M %p")
         return ChatResponse(title=f"It is {now_t}", reply=f"The current time is {now_t}. What else would you like to chat about?")
 
-    if "how is your day" in past_assistant_text or "how are you" in past_assistant_text:
-        return ChatResponse(
-            title="I'm Listening",
-            reply=f"That makes complete sense. You mentioned {user_msg}. Tell me a little more about that—I'm enjoying our conversation.",
-        )
-
     return ChatResponse(
         title="I Hear You",
-        reply=f"Thank you for sharing that with me. Tell me more about what you're thinking or doing right now.",
+        reply="Thank you for sharing that with me. Tell me more about what you're thinking or doing right now.",
     )
 
 
@@ -397,10 +516,43 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="CAUTION",
             title="Nothing Entered Yet",
-            explanation="Paste or speak a message first so I can check it against The Indian Express, The Hindu, Times of India, NCERT, The Daily Star, The Guardian, and BBC.",
+            explanation="Paste or speak a message or suspicious link first so I can check it for scams, phishing links, and facts.",
             advice="Type, paste, or speak a message above and press Check.",
             sources=[],
         )
+
+    # 1. Second Cursor AI Phishing Link Check (runs automatically on any URL in the message)
+    urls_found = extract_urls_from_text(cleaned)
+    if urls_found and PHISHING_SESSION is not None:
+        worst_scan = None
+        for u in urls_found:
+            scan = score_url_with_second_cursor(u)
+            if scan.get("available"):
+                if worst_scan is None or scan["phish_prob"] > worst_scan["phish_prob"]:
+                    worst_scan = scan
+
+        if worst_scan is not None:
+            pct = round(worst_scan["phish_prob"] * 100)
+            if worst_scan["phish_prob"] >= 0.65:
+                reason = "brand impersonation inside the web address" if worst_scan["impersonation"] else "high-risk phishing domain patterns"
+                return Verdict(
+                    risk_level="DANGER",
+                    title=f"RED ALERT: Dangerous Phishing Link Detected ({pct}% Risk)",
+                    explanation=(
+                        f"Second Cursor AI scanned the link '{worst_scan['host']}' inside this message and detected {reason}. "
+                        "Fake links like this are built to steal bank logins, OTPs, or personal information."
+                    ),
+                    advice="Do NOT click this link and do not reply. Delete the message immediately.",
+                    sources=[],
+                )
+            if len(cleaned.split()) == 1 and worst_scan["phish_prob"] < 0.35:
+                return Verdict(
+                    risk_level="SAFE",
+                    title=f"GREEN: Website Link Looks Safe ({100 - pct}% Clean)",
+                    explanation=f"Second Cursor AI inspected '{worst_scan['domain']}' and found no phishing or brand-impersonation tricks.",
+                    advice="Even on safe websites, never share your bank OTP or password with anyone.",
+                    sources=[],
+                )
 
     lower = cleaned.lower()
     trusted_matches, factcheck_debunks = verify_sources(cleaned)
@@ -450,10 +602,7 @@ async def check_text(content: str = Form(...)):
                         "role": "system",
                         "content": (
                             "You are Beside You, a traffic-light fact-checker for older adults. "
-                            "Classify the user's statement into one of three levels:\n"
-                            "- SAFE (Green): The statement is true, well-established fact, or backed by the trusted news/NCERT/Britannica sources provided.\n"
-                            "- CAUTION (Orange): The topic is partly in the news or unconfirmed, so the user should read carefully before sharing.\n"
-                            "- DANGER (Red): The statement is factually false, a myth, or a scam.\n"
+                            "Classify the user's statement into SAFE (Green), CAUTION (Orange), or DANGER (Red). "
                             "Explain clearly in 2 warm sentences."
                         ),
                     },
@@ -526,7 +675,6 @@ async def check_media(file: UploadFile = File(...)):
             sources=[],
         )
 
-    # Evaluate both full image and padded face crop (224x224 ViT input) and take peak fake probability
     full_fake_prob = score_image_with_vit(img)
     face_crop = extract_face_crop(img)
     face_fake_prob = score_image_with_vit(face_crop) if face_crop is not None else full_fake_prob

@@ -1,0 +1,32 @@
+*{box-sizing:border-box}
+body{margin:0;width:340px;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#070d22;color:#e6ecff;font-size:13px}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(135deg,#0d1838,#0a1230);border-bottom:1px solid #1b2752}
+.title{font-weight:750;font-size:15px}.sub{color:#7f8fbf;font-size:11px}
+header>div{flex:1}
+.switch{position:relative;width:42px;height:24px}.switch input{display:none}
+.switch span{position:absolute;inset:0;border-radius:99px;background:#26325f;transition:.2s;cursor:pointer}
+.switch span:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.switch input:checked+span{background:linear-gradient(135deg,#22d3ee,#3b82f6)}
+.switch input:checked+span:after{transform:translateX(18px)}
+.status{display:flex;align-items:center;gap:8px;margin:12px 16px 0;padding:8px 12px;border-radius:10px;background:#0e1a3e;color:#a7f3d0}
+.status .dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 10px #34d399}
+.status.off{color:#fca5a5}.status.off .dot{background:#ef4444;box-shadow:0 0 10px #ef4444}
+.page{margin:10px 16px;padding:12px;border-radius:12px;background:#0b1533;border:1px solid #1b2752}
+.label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#7f8fbf;margin-bottom:4px}
+.host{font-weight:650;word-break:break-all}
+.verdict{margin-top:6px;font-weight:700}
+.v-safe{color:#34d399}.v-uncertain{color:#fbbf24}.v-phishing{color:#f87171}.v-skipped{color:#7f8fbf}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 16px}
+.stats div{background:#0b1533;border:1px solid #1b2752;border-radius:10px;padding:8px 4px;text-align:center}
+.stats b{display:block;font-size:17px}.stats span{font-size:10px;color:#7f8fbf}
+.safe{color:#34d399}.warn{color:#fbbf24}.bad{color:#f87171}
+.recent{margin:10px 16px}
+ul{list-style:none;margin:0;padding:0;max-height:120px;overflow:auto}
+li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #141f45;font-size:12px}
+li .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.empty{color:#7f8fbf;border:0}
+footer{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #1b2752}
+button{flex:1;font:inherit;font-weight:650;border-radius:10px;padding:9px;cursor:pointer;border:1px solid transparent}
+.primary{background:linear-gradient(135deg,#22d3ee,#3b82f6);color:#04101f}
+.ghost{background:transparent;border-color:#2a3a70;color:#aab6dd}
+.voice { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 8px; cursor: pointer; }

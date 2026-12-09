@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blocked by Second Cursor</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="warning.css">
+</head>
+<body>
+  <main class="card" role="alertdialog" aria-labelledby="title">
+    <div class="head">
+      <div class="shield">⛔</div>
+      <div>
+        <div class="brand">SECOND CURSOR · LOCAL AI PROTECTION</div>
+        <h1 id="title">Dangerous website blocked</h1>
+      </div>
+    </div>
+    <p class="lead">Second Cursor stopped this page from loading because your locally trained model classified it as a high-confidence phishing site.</p>
+    <div class="url" id="url" data-testid="sc-url">Loading…</div>
+    <div class="grid">
+      <div class="metric"><span>Classification</span><b class="tag" id="verdict" data-testid="sc-verdict">—</b></div>
+      <div class="metric"><span>Model phishing probability</span><b id="score" data-testid="sc-score">—</b></div>
+      <div class="metric"><span>Domain</span><b id="domain">—</b></div>
+    </div>
+    <h2>Why Second Cursor blocked this</h2>
+    <ul id="reasons"></ul>
+    <div class="actions">
+      <button class="primary" id="back">← Return to safety</button>
+      <button class="ghost hidden" id="proceed">I understand the risk — open anyway</button>
+      <a class="ghost link" href="../dashboard/index.html#/history" target="_blank">View detection history</a>
+    </div>
+    <p class="foot">The check ran entirely on this device. Second Cursor never redirects you to another website.</p>
+  </main>
+  <script type="module" src="warning.js"></script>
+</body>
+</html>

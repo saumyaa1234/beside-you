@@ -1,0 +1,35 @@
+[data] D:\Visual studio\Hackathon\Second cursor\dataset\extracted\PhiUSIIL_Phishing_URL_Dataset.csv
+[data] {
+ "source_file": "PhiUSIIL_Phishing_URL_Dataset.csv",
+ "raw_rows": 235795,
+ "raw_label_counts": {
+  "1": 134850,
+  "0": 100945
+ },
+ "label_mapping": "PhiUSIIL label 1 = legitimate, 0 = phishing; model target is_phishing = 1 - label",
+ "rows_after_null_and_empty_host_filter": 235795,
+ "conflicting_hosts_dropped": 160,
+ "duplicate_host_rows_dropped": 38909,
+ "unique_hosts": 195801,
+ "unit_of_analysis": "registrable domain (eTLD+1, shared-hosting suffixes treated as public suffixes)",
+ "unique_registrable_domains": 195801,
+ "class_counts_after_cleaning": {
+  "phishing": 65206,
+  "legitimate": 130595
+ }
+}
+[split] {'train': {'rows': 137060, 'phishing': 45699, 'legitimate': 91361, 'registrable_domains': 137060}, 'validation': {'rows': 29370, 'phishing': 9746, 'legitimate': 19624, 'registrable_domains': 29370}, 'test': {'rows': 29371, 'phishing': 9761, 'legitimate': 19610, 'registrable_domains': 29371}, 'shared_registrable_domains_between_splits': 0}
+[features] 26 features, 13s
+[model] logistic_regression      val F1=0.6950 AUC=0.8482 FPR=0.0350 (0.7s)
+[model] random_forest            val F1=0.7204 AUC=0.8595 FPR=0.0718 (2.1s)
+[model] extra_trees              val F1=0.7165 AUC=0.8584 FPR=0.0642 (1.5s)
+[model] gradient_boosting        val F1=0.7128 AUC=0.8605 FPR=0.0289 (77.2s)
+[model] hist_gradient_boosting   val F1=0.7142 AUC=0.8609 FPR=0.0249 (1.2s)
+[select] best=hist_gradient_boosting thresholds={'uncertain': 0.5, 'phishing': 0.81, 'rule': 'phishing = smallest validation threshold with precision >= 0.99; uncertain = smallest threshold >= 0.5 with validation FPR <= 5%'}
+[test] hist_gradient_boosting at_0.5: acc=0.8448 P=0.9182 R=0.5852 F1=0.7148 FPR=0.0260 AUC=0.8595
+[test] hist_gradient_boosting at_uncertain_threshold: acc=0.8448 P=0.9182 R=0.5852 F1=0.7148 FPR=0.0260 AUC=0.8595
+[test] hist_gradient_boosting at_phishing_threshold: acc=0.8328 P=0.9893 R=0.5024 F1=0.6664 FPR=0.0027 AUC=0.8595
+[onnx] hist_gradient_boosting: export failed: ValueError: ONNX output deviates from scikit-learn on 1.69% of samples
+[select] falling back from hist_gradient_boosting to gradient_boosting (ONNX export)
+[onnx] gradient_boosting: 0.42 MB, max |onnx - sklearn| = 2.61e-07, block-verdict agreement 1.00000
+[done] artifacts in D:\Visual studio\Hackathon\Second cursor\ml\artifacts and copied to D:\Visual studio\Hackathon\Second cursor\extension\model (98s total)

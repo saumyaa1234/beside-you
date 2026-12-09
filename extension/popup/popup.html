@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Second Cursor</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon48.png" alt="" width="32" height="32">
+    <div><div class="title">Second Cursor</div><div class="sub">Local AI phishing protection</div></div>
+    <label class="switch" title="Protection on/off"><input type="checkbox" id="toggle"><span></span></label>
+  </header>
+  <label class="voice"><input type="checkbox" id="voiceToggle"> Voice alerts</label>
+  <section class="status" id="status"><span class="dot"></span><span id="statusText">Checking…</span></section>
+  <section class="page" id="page">
+    <div class="label">This page</div>
+    <div class="host" id="pageHost">—</div>
+    <div class="verdict" id="pageVerdict">—</div>
+  </section>
+  <section class="stats">
+    <div><b id="sAnalysed">0</b><span>Analysed</span></div>
+    <div><b id="sSafe" class="safe">0</b><span>Safe</span></div>
+    <div><b id="sUncertain" class="warn">0</b><span>Suspicious</span></div>
+    <div><b id="sBlocked" class="bad">0</b><span>Blocked</span></div>
+  </section>
+  <section class="recent"><div class="label">Recent threats</div><ul id="recent"><li class="empty">No threats detected yet.</li></ul></section>
+  <footer>
+    <button id="openDash" class="primary">Open dashboard</button>
+    <button id="openSettings" class="ghost">Settings</button>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

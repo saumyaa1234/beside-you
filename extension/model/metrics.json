@@ -1,0 +1,262 @@
+{
+ "selected_model": "gradient_boosting",
+ "selection_rule": "highest validation PR-AUC, ties broken by F1",
+ "thresholds": {
+  "uncertain": 0.5,
+  "phishing": 0.81,
+  "rule": "phishing = smallest validation threshold with precision >= 0.99; uncertain = smallest threshold >= 0.5 with validation FPR <= 5%"
+ },
+ "selected_model_test": {
+  "at_0.5": {
+   "threshold": 0.5,
+   "accuracy": 0.8439957781485138,
+   "precision": 0.9081166272655634,
+   "recall": 0.5903083700440529,
+   "f1": 0.7155097479200297,
+   "false_positive_rate": 0.02972972972972973,
+   "confusion_matrix": {
+    "tn": 19027,
+    "fp": 583,
+    "fn": 3999,
+    "tp": 5762
+   },
+   "roc_auc": 0.859108992529826,
+   "pr_auc": 0.8322391086992447,
+   "n": 29371
+  },
+  "at_uncertain_threshold": {
+   "threshold": 0.5,
+   "accuracy": 0.8439957781485138,
+   "precision": 0.9081166272655634,
+   "recall": 0.5903083700440529,
+   "f1": 0.7155097479200297,
+   "false_positive_rate": 0.02972972972972973,
+   "confusion_matrix": {
+    "tn": 19027,
+    "fp": 583,
+    "fn": 3999,
+    "tp": 5762
+   },
+   "roc_auc": 0.859108992529826,
+   "pr_auc": 0.8322391086992447,
+   "n": 29371
+  },
+  "at_phishing_threshold": {
+   "threshold": 0.81,
+   "accuracy": 0.832624016887406,
+   "precision": 0.9898887765419616,
+   "recall": 0.501485503534474,
+   "f1": 0.6657146742826058,
+   "false_positive_rate": 0.0025497195308516064,
+   "confusion_matrix": {
+    "tn": 19560,
+    "fp": 50,
+    "fn": 4866,
+    "tp": 4895
+   },
+   "roc_auc": 0.859108992529826,
+   "pr_auc": 0.8322391086992447,
+   "n": 29371
+  },
+  "verdict_distribution": {
+   "safe": 23026,
+   "uncertain": 1400,
+   "phishing": 4945
+  }
+ },
+ "all_models": {
+  "logistic_regression": {
+   "train_seconds": 0.7,
+   "validation": {
+    "threshold": 0.5,
+    "accuracy": 0.833946203609125,
+    "precision": 0.8899567515617491,
+    "recall": 0.5700800328339831,
+    "f1": 0.6949777972355995,
+    "false_positive_rate": 0.03500815328169588,
+    "confusion_matrix": {
+     "tn": 18937,
+     "fp": 687,
+     "fn": 4190,
+     "tp": 5556
+    },
+    "roc_auc": 0.8482101173935366,
+    "pr_auc": 0.8191148389864253,
+    "n": 29370
+   },
+   "test": {
+    "threshold": 0.5,
+    "accuracy": 0.836335160532498,
+    "precision": 0.8928005074532191,
+    "recall": 0.5767851654543592,
+    "f1": 0.7008153357814153,
+    "false_positive_rate": 0.03447220805711372,
+    "confusion_matrix": {
+     "tn": 18934,
+     "fp": 676,
+     "fn": 4131,
+     "tp": 5630
+    },
+    "roc_auc": 0.847364270208937,
+    "pr_auc": 0.8198269590610419,
+    "n": 29371
+   }
+  },
+  "random_forest": {
+   "train_seconds": 2.1,
+   "validation": {
+    "threshold": 0.5,
+    "accuracy": 0.8340143003064351,
+    "precision": 0.8167512030172974,
+    "recall": 0.6443669197619536,
+    "f1": 0.7203900200745627,
+    "false_positive_rate": 0.07179983693436608,
+    "confusion_matrix": {
+     "tn": 18215,
+     "fp": 1409,
+     "fn": 3466,
+     "tp": 6280
+    },
+    "roc_auc": 0.8595040381164665,
+    "pr_auc": 0.831231457239598,
+    "n": 29370
+   },
+   "test": {
+    "threshold": 0.5,
+    "accuracy": 0.8330325831602601,
+    "precision": 0.8101928726529569,
+    "recall": 0.6498309599426288,
+    "f1": 0.721205230244457,
+    "false_positive_rate": 0.07577766445690974,
+    "confusion_matrix": {
+     "tn": 18124,
+     "fp": 1486,
+     "fn": 3418,
+     "tp": 6343
+    },
+    "roc_auc": 0.8586390223537863,
+    "pr_auc": 0.8315118925697526,
+    "n": 29371
+   }
+  },
+  "extra_trees": {
+   "train_seconds": 1.5,
+   "validation": {
+    "threshold": 0.5,
+    "accuracy": 0.8344569288389513,
+    "precision": 0.8299108349094839,
+    "recall": 0.6303098707161913,
+    "f1": 0.7164683928154887,
+    "false_positive_rate": 0.06415613534447615,
+    "confusion_matrix": {
+     "tn": 18365,
+     "fp": 1259,
+     "fn": 3603,
+     "tp": 6143
+    },
+    "roc_auc": 0.8584188771895424,
+    "pr_auc": 0.8295564724165511,
+    "n": 29370
+   },
+   "test": {
+    "threshold": 0.5,
+    "accuracy": 0.8346328010622723,
+    "precision": 0.8281584582441114,
+    "recall": 0.6339514394017006,
+    "f1": 0.7181570243138166,
+    "false_positive_rate": 0.06547679755226925,
+    "confusion_matrix": {
+     "tn": 18326,
+     "fp": 1284,
+     "fn": 3573,
+     "tp": 6188
+    },
+    "roc_auc": 0.8577746828445123,
+    "pr_auc": 0.83020227671183,
+    "n": 29371
+   }
+  },
+  "gradient_boosting": {
+   "train_seconds": 77.2,
+   "validation": {
+    "threshold": 0.5,
+    "accuracy": 0.8433094994892748,
+    "precision": 0.9096846129340554,
+    "recall": 0.5859839934332034,
+    "f1": 0.7128057913130305,
+    "false_positive_rate": 0.02889319200978394,
+    "confusion_matrix": {
+     "tn": 19057,
+     "fp": 567,
+     "fn": 4035,
+     "tp": 5711
+    },
+    "roc_auc": 0.8604933508214225,
+    "pr_auc": 0.8323773698833955,
+    "n": 29370
+   },
+   "test": {
+    "threshold": 0.5,
+    "accuracy": 0.8439957781485138,
+    "precision": 0.9081166272655634,
+    "recall": 0.5903083700440529,
+    "f1": 0.7155097479200297,
+    "false_positive_rate": 0.02972972972972973,
+    "confusion_matrix": {
+     "tn": 19027,
+     "fp": 583,
+     "fn": 3999,
+     "tp": 5762
+    },
+    "roc_auc": 0.859108992529826,
+    "pr_auc": 0.8322391086992447,
+    "n": 29371
+   }
+  },
+  "hist_gradient_boosting": {
+   "train_seconds": 1.2,
+   "validation": {
+    "threshold": 0.5,
+    "accuracy": 0.8450800136193395,
+    "precision": 0.9209332469215813,
+    "recall": 0.5832136261030166,
+    "f1": 0.714160070360598,
+    "false_positive_rate": 0.024867509172441907,
+    "confusion_matrix": {
+     "tn": 19136,
+     "fp": 488,
+     "fn": 4062,
+     "tp": 5684
+    },
+    "roc_auc": 0.8609455861725162,
+    "pr_auc": 0.8329444959755895,
+    "n": 29370
+   },
+   "test": {
+    "threshold": 0.5,
+    "accuracy": 0.8448129106942222,
+    "precision": 0.918180356855811,
+    "recall": 0.5851859440631083,
+    "f1": 0.7148041546740083,
+    "false_positive_rate": 0.02595614482406935,
+    "confusion_matrix": {
+     "tn": 19101,
+     "fp": 509,
+     "fn": 4049,
+     "tp": 5712
+    },
+    "roc_auc": 0.8594752237841892,
+    "pr_auc": 0.832851280962201,
+    "n": 29371
+   }
+  }
+ },
+ "onnx_parity": {
+  "max_abs_diff": 2.6104408035187987e-07,
+  "verdict_agreement": 1.0
+ },
+ "onnx_export_attempts": {
+  "hist_gradient_boosting": "export failed: ValueError: ONNX output deviates from scikit-learn on 1.69% of samples",
+  "gradient_boosting": "exported, max abs diff 2.61e-07"
+ }
+}

@@ -4,17 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Beside You — Safe Internet & Voice Companion</title>
+  <!-- Browser Tab Logo (Favicon) -->
+  <link id="tab-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%231d4ed8'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 4 L56 14 V32 C56 47 45.5 57.5 32 61 C18.5 57.5 8 47 8 32 V14 Z' fill='url(%23g)' stroke='%23ffffff' stroke-width='2.5'/%3E%3Cpath d='M32 45 C32 45 20 36.8 20 28.5 C20 24.4 23.2 21.5 27 21.5 C29.4 21.5 31.2 22.8 32 24.4 C32.8 22.8 34.6 21.5 37 21.5 C40.8 21.5 44 24.4 44 28.5 C44 36.8 32 45 32 45 Z' fill='%23ffffff'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #faf7f2;
+      --bg: #f6f4ef;
       --surface: #ffffff;
-      --surface-soft: #f2ede4;
+      --surface-soft: #f1ede4;
       --text: #18181b;
-      --text-muted: #4b5563;
-      --border: #d6cfc2;
+      --text-muted: #52525b;
+      --border: #dcd6ca;
       --primary: #1d4ed8;
       --primary-hover: #1e40af;
-      --accent-warm: #b45309;
       --safe-bg: #ecfdf5;
       --safe-border: #15803d;
       --safe-text: #14532d;
@@ -24,15 +25,15 @@
       --danger-bg: #fef2f2;
       --danger-border: #b91c1c;
       --danger-text: #7f1d1d;
-      --base-size: 20px;
+      --base-size: 18px;
       --radius: 20px;
-      --shadow: 0 8px 24px rgba(24, 24, 27, 0.08);
+      --shadow: 0 4px 16px rgba(24, 24, 27, 0.05);
     }
 
     body.dark-mode {
       --bg: #111318;
-      --surface: #1b1f27;
-      --surface-soft: #252a34;
+      --surface: #1a1e26;
+      --surface-soft: #242934;
       --text: #f9fafb;
       --text-muted: #d1d5db;
       --border: #374151;
@@ -47,11 +48,11 @@
       --danger-bg: #7f1d1d;
       --danger-border: #f87171;
       --danger-text: #fef2f2;
-      --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
 
     body.large-text {
-      --base-size: 24px;
+      --base-size: 22px;
     }
 
     * {
@@ -64,24 +65,25 @@
       background-color: var(--bg);
       color: var(--text);
       font-size: var(--base-size);
-      line-height: 1.55;
+      line-height: 1.5;
       transition: background-color 0.25s ease, color 0.25s ease;
-      padding-bottom: 80px;
+      padding-bottom: 36px;
     }
 
-    /* Top Accessibility & Cursor Toolbar */
+    /* Clean Single-Row Top Toolbar */
     .a11y-bar {
       position: sticky;
       top: 0;
       z-index: 900;
       background: var(--surface);
-      border-bottom: 3px solid var(--border);
-      padding: 14px 20px;
+      border-bottom: 2px solid var(--border);
+      padding: 12px 24px;
       box-shadow: var(--shadow);
     }
 
     .a11y-inner {
-      max-width: 1220px;
+      width: 96%;
+      max-width: 1640px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
@@ -97,14 +99,14 @@
     }
 
     .brand-badge {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
       background: var(--primary);
       color: #fff;
       display: grid;
       place-items: center;
-      font-size: 26px;
+      font-size: 22px;
       font-weight: 800;
     }
 
@@ -113,52 +115,63 @@
     }
 
     .brand-title {
-      font-size: 1.3em;
+      font-size: 1.2em;
       font-weight: 800;
       margin: 0;
-      letter-spacing: -0.01em;
+      line-height: 1.15;
     }
 
     .brand-sub {
-      font-size: 0.78em;
+      font-size: 0.74em;
       color: var(--text-muted);
       margin: 0;
     }
 
-    .pill-group {
+    .toolbar-groups {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 10px;
+    }
+
+    .pill-cluster {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-soft);
+      padding: 5px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
     }
 
     .pill-btn {
       appearance: none;
-      border: 2px solid var(--border);
-      background: var(--surface-soft);
+      border: 1.5px solid transparent;
+      background: transparent;
       color: var(--text);
-      font-size: 0.85em;
+      font-size: 0.78em;
       font-weight: 700;
-      padding: 12px 18px;
+      padding: 7px 13px;
       border-radius: 999px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      min-height: 52px;
-      transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+      gap: 6px;
+      min-height: 38px;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
 
     .pill-btn:hover:not(:disabled),
     .pill-btn:focus-visible:not(:disabled) {
-      border-color: var(--primary);
-      outline: 3px solid rgba(29, 78, 216, 0.25);
-      transform: translateY(-1px);
+      background: var(--surface);
+      border-color: var(--border);
     }
 
     .pill-btn.active {
       background: var(--primary);
       color: #ffffff;
-      border-color: var(--primary);
     }
 
     body.dark-mode .pill-btn.active {
@@ -172,48 +185,49 @@
     }
 
     .pill-btn:disabled {
-      opacity: 0.45;
+      opacity: 0.4;
       cursor: not-allowed;
     }
 
-    /* Main Container */
+    /* Main Workspace Container */
     .container {
-      max-width: 1120px;
-      margin: 28px auto 0;
-      padding: 0 20px;
+      width: 96%;
+      max-width: 1640px;
+      margin: 22px auto 0;
       display: flex;
       flex-direction: column;
-      gap: 28px;
+      gap: 22px;
     }
 
-    /* Hero Voice Companion Card */
+    /* Top Hero Voice Companion Card */
     .hero-card {
       background: var(--surface);
-      border: 3px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: var(--radius);
-      padding: 28px;
+      padding: 24px 28px;
       box-shadow: var(--shadow);
       display: grid;
-      grid-template-columns: 1.3fr 1fr;
-      gap: 24px;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 28px;
       align-items: center;
     }
 
-    @media (max-width: 860px) {
+    @media (max-width: 900px) {
       .hero-card {
         grid-template-columns: 1fr;
       }
     }
 
     .hero-card h1 {
-      font-size: 1.55em;
-      margin: 0 0 10px;
+      font-size: 1.45em;
+      margin: 0 0 8px;
       line-height: 1.25;
     }
 
     .hero-card p {
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       color: var(--text-muted);
+      font-size: 0.94em;
     }
 
     .btn-primary {
@@ -221,19 +235,19 @@
       border: none;
       background: var(--primary);
       color: #ffffff;
-      font-size: 1.05em;
+      font-size: 0.98em;
       font-weight: 800;
-      padding: 18px 28px;
-      border-radius: 16px;
+      padding: 15px 22px;
+      border-radius: 14px;
       cursor: pointer;
-      min-height: 64px;
+      min-height: 54px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
-      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.25);
-      transition: background 0.15s ease, transform 0.1s ease;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.2);
+      transition: background 0.15s ease;
     }
 
     body.dark-mode .btn-primary {
@@ -243,7 +257,7 @@
     .btn-primary:hover,
     .btn-primary:focus-visible {
       background: var(--primary-hover);
-      outline: 4px solid rgba(29, 78, 216, 0.3);
+      outline: 3px solid rgba(29, 78, 216, 0.28);
     }
 
     .btn-secondary {
@@ -251,46 +265,47 @@
       border: 2px solid var(--border);
       background: var(--surface-soft);
       color: var(--text);
-      font-size: 0.95em;
+      font-size: 0.9em;
       font-weight: 700;
-      padding: 14px 20px;
+      padding: 12px 18px;
       border-radius: 14px;
       cursor: pointer;
-      min-height: 56px;
+      min-height: 50px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
 
     .btn-secondary:hover,
     .btn-secondary:focus-visible {
       border-color: var(--primary);
-      outline: 3px solid rgba(29, 78, 216, 0.25);
+      background: var(--surface);
     }
 
     .chat-box {
       background: var(--surface-soft);
-      border: 2px solid var(--border);
+      border: 1.5px solid var(--border);
       border-radius: 16px;
-      padding: 18px;
+      padding: 16px 18px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .chat-status {
       font-weight: 700;
-      font-size: 0.92em;
+      font-size: 0.85em;
       color: var(--primary);
     }
 
     .chat-reply {
       background: var(--surface);
-      border-left: 5px solid var(--primary);
-      padding: 14px 16px;
-      border-radius: 12px;
-      font-size: 0.95em;
+      border-left: 4px solid var(--primary);
+      padding: 12px 15px;
+      border-radius: 10px;
+      font-size: 0.92em;
     }
 
     .chat-input-row {
@@ -302,9 +317,9 @@
     textarea {
       width: 100%;
       font-family: inherit;
-      font-size: 1em;
-      padding: 16px;
-      border-radius: 14px;
+      font-size: 0.95em;
+      padding: 13px 15px;
+      border-radius: 13px;
       border: 2px solid var(--border);
       background: var(--surface);
       color: var(--text);
@@ -313,14 +328,15 @@
     input[type="text"]:focus,
     textarea:focus {
       border-color: var(--primary);
-      outline: 3px solid rgba(29, 78, 216, 0.25);
+      outline: none;
     }
 
-    /* Two-Column Feature Grid */
+    /* Aligned Two-Column Safety Cards */
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 28px;
+      gap: 22px;
+      align-items: stretch;
     }
 
     @media (max-width: 900px) {
@@ -331,63 +347,85 @@
 
     .feature-card {
       background: var(--surface);
-      border: 3px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: var(--radius);
-      padding: 28px;
+      padding: 24px 28px;
       box-shadow: var(--shadow);
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
       gap: 16px;
+    }
+
+    .card-top {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
 
     .step-tag {
       display: inline-block;
       background: var(--surface-soft);
-      border: 2px solid var(--border);
+      border: 1.5px solid var(--border);
+      color: var(--text-muted);
       font-weight: 800;
-      font-size: 0.78em;
-      padding: 6px 14px;
+      font-size: 0.72em;
+      padding: 4px 12px;
       border-radius: 999px;
       width: fit-content;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
     }
 
     .feature-card h2 {
-      font-size: 1.35em;
+      font-size: 1.28em;
       margin: 0;
     }
 
     .feature-desc {
       margin: 0;
       color: var(--text-muted);
-      font-size: 0.95em;
+      font-size: 0.92em;
     }
 
     .action-row {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 12px;
     }
 
-    .action-row > * {
-      flex: 1 1 200px;
+    @media (max-width: 640px) {
+      .action-row {
+        grid-template-columns: 1fr;
+      }
     }
 
     /* Dropzone for Deepfake Photo Check */
     .upload-zone {
-      border: 3px dashed var(--border);
+      border: 2.5px dashed var(--border);
       background: var(--surface-soft);
-      border-radius: 16px;
-      padding: 24px;
+      border-radius: 14px;
+      padding: 22px 16px;
       text-align: center;
       cursor: pointer;
+      min-height: 118px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       transition: border-color 0.2s ease, background 0.2s ease;
     }
 
     .upload-zone:hover,
     .upload-zone:focus-within {
       border-color: var(--primary);
+      background: var(--surface);
     }
 
     .upload-zone input[type="file"] {
@@ -396,24 +434,22 @@
 
     .preview-wrap {
       display: none;
-      margin-top: 12px;
       text-align: center;
     }
 
     .preview-wrap img {
-      max-height: 210px;
+      max-height: 160px;
       max-width: 100%;
-      border-radius: 14px;
-      border: 3px solid var(--border);
+      border-radius: 12px;
+      border: 2px solid var(--border);
     }
 
     /* Traffic-Light Verdict Box */
     .verdict-box {
       display: none;
-      border-radius: 16px;
-      padding: 20px;
-      border: 3px solid var(--border);
-      margin-top: 6px;
+      border-radius: 14px;
+      padding: 16px 18px;
+      border: 2.5px solid var(--border);
     }
 
     .verdict-box.SAFE {
@@ -435,26 +471,26 @@
     }
 
     .verdict-title {
-      font-size: 1.15em;
+      font-size: 1.05em;
       font-weight: 800;
-      margin: 0 0 8px;
+      margin: 0 0 6px;
     }
 
     .verdict-exp {
-      margin: 0 0 10px;
-      font-size: 0.95em;
+      margin: 0 0 8px;
+      font-size: 0.9em;
     }
 
     .verdict-advice {
-      margin: 0 0 12px;
+      margin: 0 0 8px;
       font-weight: 700;
-      font-size: 0.95em;
+      font-size: 0.9em;
     }
 
     .sources-list {
-      margin: 8px 0 0;
+      margin: 6px 0 0;
       padding-left: 20px;
-      font-size: 0.88em;
+      font-size: 0.85em;
     }
 
     .sources-list a {
@@ -463,20 +499,138 @@
       text-decoration: underline;
     }
 
-    /* Quick Safe Shortcuts */
-    .shortcuts-card {
+    /* Section 3: Detailed Link Shield Showcase & Shortcuts */
+    .shield-showcase {
       background: var(--surface);
-      border: 3px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: var(--radius);
-      padding: 24px 28px;
+      padding: 26px 30px;
       box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
 
-    .shortcuts-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    .shield-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
       gap: 14px;
-      margin-top: 14px;
+      border-bottom: 1.5px solid var(--border);
+      padding-bottom: 16px;
+    }
+
+    .quick-apps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .shield-body-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    @media (max-width: 980px) {
+      .shield-body-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .screenshot-link-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: #0b1120;
+      border: 2.5px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .screenshot-link-card:hover,
+    .screenshot-link-card:focus-visible {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+      outline: 3px solid rgba(29, 78, 216, 0.25);
+    }
+
+    .screenshot-link-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .screenshot-caption {
+      background: var(--surface-soft);
+      color: var(--text);
+      padding: 12px 16px;
+      font-size: 0.85em;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-top: 1.5px solid var(--border);
+    }
+
+    .guide-list {
+      list-style: none;
+      margin: 12px 0 18px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .guide-list li {
+      background: var(--surface-soft);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.9em;
+    }
+
+    .shield-cta-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .shield-cta-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Full-Screen Screenshot Lightbox Modal */
+    .lightbox-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 23, 0.88);
+      z-index: 9500;
+      padding: 24px;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .lightbox-modal.open {
+      display: flex;
+    }
+
+    .lightbox-modal img {
+      max-width: 94vw;
+      max-height: 82vh;
+      border-radius: 16px;
+      border: 3px solid #60a5fa;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
     }
 
     /* Steady Cursor, Glitter & Shiny Style 2 & Photo Circle Overlay */
@@ -497,7 +651,6 @@
       display: none;
     }
 
-    /* Style 2: Glitter & Shiny */
     @keyframes glitterPulse {
       0%, 100% {
         transform: translate(-50%, -50%) scale(1) rotate(0deg);
@@ -550,37 +703,65 @@
   <!-- Steady Cursor, Glitter & Photo Circle Visual Guide -->
   <div id="steady-dot" class="style-glitter" aria-hidden="true"></div>
 
-  <!-- Top Accessibility & Cursor Extension Toolbar -->
+  <!-- Enlarged Screenshot Modal -->
+  <div id="screenshot-lightbox" class="lightbox-modal" role="dialog" aria-modal="true" aria-label="Second Cursor Dashboard Preview" onclick="closeScreenshotModal()">
+    <img src="/static/second-cursor-preview.png" alt="Full preview of Second Cursor Local AI Phishing Defence Dashboard" onclick="event.stopPropagation()" />
+    <div style="display:flex; gap:12px;">
+      <a href="/extension/dashboard/index.html" target="_blank" rel="noopener noreferrer" class="btn-primary" style="text-decoration:none; width:auto;" onclick="event.stopPropagation()">
+        🛡️ Open Live Link Shield Dashboard ↗
+      </a>
+      <button type="button" class="btn-secondary" onclick="closeScreenshotModal()">
+        ✖ Close Preview
+      </button>
+    </div>
+  </div>
+
+  <!-- Clean Single-Row Top Toolbar with Grouped Controls -->
   <header class="a11y-bar">
     <div class="a11y-inner">
       <div class="brand">
-        <div class="brand-badge" aria-hidden="true">♥</div>
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 5 L55 14.5 V32 C55 46.5 45 56.5 32 60 C19 56.5 9 46.5 9 32 V14.5 Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="4"/>
+            <path d="M32 44 C32 44 20.5 36.2 20.5 28.4 C20.5 24.6 23.5 21.8 27.1 21.8 C29.4 21.8 31.1 23 32 24.5 C32.9 23 34.6 21.8 36.9 21.8 C40.5 21.8 43.5 24.6 43.5 28.4 C43.5 36.2 32 44 32 44 Z" fill="currentColor"/>
+          </svg>
+        </div>
         <div>
           <p class="brand-title">Beside You</p>
-          <p class="brand-sub">Trusted Scam, Fake Photo &amp; Voice Helper</p>
+          <p class="brand-sub">Safe Internet &amp; Voice Companion</p>
         </div>
       </div>
 
-      <div class="pill-group" role="group" aria-label="Comfort and Cursor Controls">
-        <button id="btn-glitter" class="pill-btn active" type="button" onclick="toggleGlitterCursor()">
-          ✨ Shiny Cursor: ON
-        </button>
-        <button id="btn-steady" class="pill-btn active" type="button" onclick="toggleSteadyCursor()">
-          🎯 Steady Guide: ON
-        </button>
-        <label id="btn-photo-cursor" class="pill-btn" for="cursor-photo-input" tabindex="0">
-          🖼️ Photo in Cursor
-        </label>
-        <input id="cursor-photo-input" type="file" accept="image/*" style="display:none;" onchange="handleCursorPhotoUpload(event)" />
-        <button id="btn-clear-photo-cursor" class="pill-btn" type="button" disabled onclick="clearCursorPhoto()">
-          ✖ Remove Photo Cursor
-        </button>
-        <button id="btn-textsize" class="pill-btn" type="button" onclick="toggleTextSize()">
-          🔍 Larger Text (A+)
-        </button>
-        <button id="btn-theme" class="pill-btn" type="button" onclick="toggleTheme()">
-          🌙 Dark Mode
-        </button>
+      <div class="toolbar-groups">
+        <!-- Group 1: Cursor Comfort Controls -->
+        <div class="pill-cluster" role="group" aria-label="Cursor Controls">
+          <button id="btn-glitter" class="pill-btn active" type="button" onclick="toggleGlitterCursor()">
+            ✨ Shiny: ON
+          </button>
+          <button id="btn-steady" class="pill-btn active" type="button" onclick="toggleSteadyCursor()">
+            🎯 Steady: ON
+          </button>
+          <label id="btn-photo-cursor" class="pill-btn" for="cursor-photo-input" tabindex="0">
+            🖼️ Photo Cursor
+          </label>
+          <input id="cursor-photo-input" type="file" accept="image/*" style="display:none;" onchange="handleCursorPhotoUpload(event)" />
+          <button id="btn-clear-photo-cursor" class="pill-btn" type="button" disabled onclick="clearCursorPhoto()">
+            ✖ Remove Photo
+          </button>
+        </div>
+
+        <!-- Group 2: Voice & Display Controls -->
+        <div class="pill-cluster" role="group" aria-label="Voice and Display Controls">
+          <button id="btn-voice-gender" class="pill-btn" type="button" onclick="switchVoiceGender()">
+            🗣️ Voice: Female
+          </button>
+          <button id="btn-textsize" class="pill-btn" type="button" onclick="toggleTextSize()">
+            🔍 Larger Text
+          </button>
+          <button id="btn-theme" class="pill-btn" type="button" onclick="toggleTheme()">
+            🌙 Dark Mode
+          </button>
+        </div>
       </div>
     </div>
   </header>
@@ -592,7 +773,7 @@
       <div>
         <h1>You Never Have to Guess Online Alone.</h1>
         <p>
-          Speak to <strong>Beside You</strong> anytime. Ask a question, customize your mouse pointer with glitter or a loved one's photo, or check if a message or image is real.
+          Speak to <strong>Beside You</strong> anytime to ask questions, adjust your pointer, or verify suspicious messages, links, and photos below.
         </p>
         <button id="btn-voice-chat" class="btn-primary" type="button" onclick="startVoiceConversation()">
           🎙️ Speak to Beside You
@@ -602,7 +783,7 @@
       <div class="chat-box">
         <div id="chat-status" class="chat-status">Ready whenever you are.</div>
         <div id="chat-reply" class="chat-reply">
-          Hello! Tap the big blue button to talk to me, or check any WhatsApp forward or photo below.
+          Hello! Tap the blue button to talk to me, or check any WhatsApp forward, link, or photo below.
         </div>
         <div class="chat-input-row">
           <input id="chat-text-input" type="text" placeholder="Or type a message here..." aria-label="Type message to Beside You" />
@@ -611,95 +792,187 @@
       </div>
     </section>
 
-    <!-- Main Two-Column Safety Tools -->
+    <!-- Main Two-Column Safety Tools (Evenly Aligned) -->
     <section class="grid-2">
 
-      <!-- Tool 1: Message & WhatsApp Forward Fact-Checker -->
+      <!-- Tool 1: Message, Link & WhatsApp Forward Fact-Checker -->
       <article class="feature-card" aria-labelledby="heading-text-check">
-        <span class="step-tag">1. Message &amp; Scam Checker</span>
-        <h2 id="heading-text-check">Is This Message or Forward True?</h2>
-        <p class="feature-desc">
-          Paste a WhatsApp forward, bank alert, or health claim—or read it out loud—to verify it against trusted newspapers and official portals.
-        </p>
-
-        <textarea id="claim-input" rows="4" placeholder="Paste the message here, or tap Speak Message below..."></textarea>
-
-        <div class="action-row">
-          <button class="btn-secondary" type="button" onclick="speakClaimInput()">
-            🎤 Speak Message Instead of Typing
-          </button>
-          <button id="btn-check-text" class="btn-primary" type="button" onclick="checkTextClaim()">
-            ✅ Check If It Is True
-          </button>
+        <div class="card-top">
+          <span class="step-tag">1. Message, Link &amp; Scam Checker</span>
+          <h2 id="heading-text-check">Is This Message or Link Safe?</h2>
+          <p class="feature-desc">
+            Paste a WhatsApp forward, bank alert, or suspicious link—or read it out loud—to scan for phishing websites and verify facts.
+          </p>
+          <textarea id="claim-input" rows="4" placeholder="Paste any message or suspicious website link (e.g., https://...) here..."></textarea>
         </div>
 
-        <div id="text-verdict" class="verdict-box" role="status" aria-live="polite">
-          <div id="text-verdict-title" class="verdict-title"></div>
-          <p id="text-verdict-exp" class="verdict-exp"></p>
-          <p id="text-verdict-advice" class="verdict-advice"></p>
-          <ul id="text-verdict-sources" class="sources-list"></ul>
-          <button class="btn-secondary" type="button" style="margin-top:10px;" onclick="readVerdictAloud('text')">
-            🔊 Read Result Aloud
-          </button>
+        <div class="card-bottom">
+          <div class="action-row">
+            <button class="btn-secondary" type="button" onclick="speakClaimInput()">
+              🎤 Speak Message
+            </button>
+            <button id="btn-check-text" class="btn-primary" type="button" onclick="checkTextClaim()">
+              ✅ Check If Safe &amp; True
+            </button>
+          </div>
+
+          <div id="text-verdict" class="verdict-box" role="status" aria-live="polite">
+            <div id="text-verdict-title" class="verdict-title"></div>
+            <p id="text-verdict-exp" class="verdict-exp"></p>
+            <p id="text-verdict-advice" class="verdict-advice"></p>
+            <ul id="text-verdict-sources" class="sources-list"></ul>
+            <button class="btn-secondary" type="button" style="margin-top:8px;" onclick="readVerdictAloud('text')">
+              🔊 Read Result Aloud
+            </button>
+          </div>
         </div>
       </article>
 
       <!-- Tool 2: Neural Deepfake & AI Photo Detector -->
       <article class="feature-card" aria-labelledby="heading-media-check">
-        <span class="step-tag">2. Deepfake &amp; Fake Photo Detector</span>
-        <h2 id="heading-media-check">Is This Photo Real or AI-Generated?</h2>
-        <p class="feature-desc">
-          Upload a profile picture, celebrity ad, or family photo to scan for AI face-swaps and synthetic manipulation.
-        </p>
+        <div class="card-top">
+          <span class="step-tag">2. Deepfake &amp; Fake Photo Detector</span>
+          <h2 id="heading-media-check">Is This Photo Real or AI-Generated?</h2>
+          <p class="feature-desc">
+            Upload a profile picture, celebrity ad, or family photo to scan for AI face-swaps and synthetic manipulation.
+          </p>
 
-        <label class="upload-zone" for="media-file-input">
-          <div style="font-size: 2em; margin-bottom: 6px;">🖼️</div>
-          <strong>Tap Here to Choose a Photo</strong>
-          <div style="font-size: 0.85em; color: var(--text-muted); margin-top: 4px;">
-            Supports JPG, PNG, and WebP photos
+          <label class="upload-zone" for="media-file-input">
+            <div style="font-size: 1.7em; margin-bottom: 4px;">🖼️</div>
+            <strong>Tap Here to Choose a Photo</strong>
+            <div style="font-size: 0.84em; color: var(--text-muted); margin-top: 2px;">
+              Supports JPG, PNG, and WebP photos
+            </div>
+            <input id="media-file-input" type="file" accept="image/*" onchange="handleFileSelected(event)" />
+          </label>
+
+          <div id="preview-wrap" class="preview-wrap">
+            <img id="preview-img" src="" alt="Selected photo preview" />
           </div>
-          <input id="media-file-input" type="file" accept="image/*" onchange="handleFileSelected(event)" />
-        </label>
-
-        <div id="preview-wrap" class="preview-wrap">
-          <img id="preview-img" src="" alt="Selected photo preview" />
         </div>
 
-        <button id="btn-check-media" class="btn-primary" type="button" onclick="checkMediaFile()">
-          🔍 Scan Photo for Deepfake / AI
-        </button>
-
-        <div id="media-verdict" class="verdict-box" role="status" aria-live="polite">
-          <div id="media-verdict-title" class="verdict-title"></div>
-          <p id="media-verdict-exp" class="verdict-exp"></p>
-          <p id="media-verdict-advice" class="verdict-advice"></p>
-          <button class="btn-secondary" type="button" style="margin-top:10px;" onclick="readVerdictAloud('media')">
-            🔊 Read Result Aloud
+        <div class="card-bottom">
+          <button id="btn-check-media" class="btn-primary" type="button" onclick="checkMediaFile()">
+            🔍 Scan Photo for Deepfake / AI
           </button>
+
+          <div id="media-verdict" class="verdict-box" role="status" aria-live="polite">
+            <div id="media-verdict-title" class="verdict-title"></div>
+            <p id="media-verdict-exp" class="verdict-exp"></p>
+            <p id="media-verdict-advice" class="verdict-advice"></p>
+            <button class="btn-secondary" type="button" style="margin-top:8px;" onclick="readVerdictAloud('media')">
+              🔊 Read Result Aloud
+            </button>
+          </div>
         </div>
       </article>
 
     </section>
 
-    <!-- Safe One-Tap Shortcuts -->
-    <section class="shortcuts-card" aria-label="Safe Everyday Shortcuts">
-      <span class="step-tag">3. Safe Everyday Shortcuts</span>
-      <div class="shortcuts-grid">
-        <button class="btn-secondary" type="button" onclick="window.open('https://web.whatsapp.com', '_blank')">
-          💬 Open WhatsApp Web
-        </button>
-        <button class="btn-secondary" type="button" onclick="window.open('https://mail.google.com', '_blank')">
-          ✉️ Open My Email
-        </button>
-        <button class="btn-secondary" type="button" onclick="switchVoiceGender()">
-          🗣️ Switch Voice (Female / Male)
-        </button>
+    <!-- Section 3: Detailed Link Shield Showcase + Everyday Safe Shortcuts -->
+    <section class="shield-showcase" aria-labelledby="heading-shield-showcase">
+      <div class="shield-header-row">
+        <div>
+          <span class="step-tag">3. Second Cursor — Automatic Link Shield &amp; Safe Apps</span>
+          <h2 id="heading-shield-showcase" style="margin: 8px 0 0; font-size: 1.32em;">
+            Automatic Phishing Protection &amp; Link Shield Dashboard
+          </h2>
+        </div>
+
+        <div class="quick-apps">
+          <button class="btn-secondary" type="button" onclick="window.open('https://web.whatsapp.com', '_blank')">
+            💬 Open WhatsApp Web
+          </button>
+          <button class="btn-secondary" type="button" onclick="window.open('https://mail.google.com', '_blank')">
+            ✉️ Open My Email
+          </button>
+        </div>
+      </div>
+
+      <div class="shield-body-grid">
+        <!-- Clickable Preview Screenshot linking directly to the Live Link Shield Dashboard -->
+        <div>
+          <a
+            class="screenshot-link-card"
+            href="/extension/dashboard/index.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Click to open the Second Cursor Link Shield Dashboard"
+          >
+            <img
+              src="/static/second-cursor-preview.png"
+              alt="Preview of the Second Cursor Local AI Phishing Defence Dashboard showing Links Analysed, Safe, Suspicious, Phishing, Blocked Attempts, and Analyse a URL"
+            />
+            <div class="screenshot-caption">
+              <span>🖼️ Preview: Second Cursor Protection Dashboard</span>
+              <span style="color: var(--primary);">Click Image to Open Dashboard ↗</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Plain-English Guide to What the Dashboard Shows -->
+        <div>
+          <p class="feature-desc" style="font-size: 0.96em;">
+            <strong>Second Cursor</strong> works quietly in the background of your browser to inspect every link before a fake website can load. Everything runs <strong>100% locally on your own computer</strong>—no browsing history ever leaves your device.
+          </p>
+
+          <ul class="guide-list">
+            <li>
+              <strong>📊 Top Safety Counters:</strong> Shows how many links were checked and splits them into <em>Safe</em>, <em>Suspicious</em>, <em>Phishing</em>, and <em>Blocked Attempts</em>.
+            </li>
+            <li>
+              <strong>🔍 Analyse a URL Box:</strong> Lets you paste any unfamiliar web address and test it safely without ever visiting the site.
+            </li>
+            <li>
+              <strong>📜 Recent Activity &amp; Trusted Circle:</strong> Keeps a clear log of blocked links and lets you mark family-approved websites as trusted.
+            </li>
+            <li>
+              <strong>🔒 "Protection active" Badge (Bottom-Left):</strong> Confirms that the local AI shield (99.0% block precision) is actively guarding your clicks.
+            </li>
+          </ul>
+
+          <div class="shield-cta-row">
+            <a
+              href="/extension/dashboard/index.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-primary"
+              style="text-decoration: none;"
+            >
+              🛡️ Open Link Shield Dashboard ↗
+            </a>
+            <button type="button" class="btn-secondary" onclick="openScreenshotModal()">
+              🔍 Enlarge Screenshot
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
   </main>
 
   <script>
+    /* ==========================================================
+       0. BROWSER TAB VISIBILITY & SCREENSHOT LIGHTBOX
+       ========================================================== */
+    document.addEventListener("visibilitychange", () => {
+      document.title = document.hidden
+        ? "Beside You — Here If You Need Help"
+        : "Beside You — Safe Internet & Voice Companion";
+    });
+
+    function openScreenshotModal() {
+      document.getElementById("screenshot-lightbox").classList.add("open");
+    }
+
+    function closeScreenshotModal() {
+      document.getElementById("screenshot-lightbox").classList.remove("open");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeScreenshotModal();
+    });
+
     /* ==========================================================
        1. STEADY CURSOR, STYLE 2 GLITTER & PHOTO IN CIRCLE
        ========================================================== */
@@ -724,7 +997,7 @@
       const label = document.getElementById("btn-photo-cursor");
       const removeBtn = document.getElementById("btn-clear-photo-cursor");
       label.classList.toggle("active", isActive);
-      label.textContent = isActive ? "🖼️ Change Cursor Photo" : "🖼️ Photo in Cursor";
+      label.textContent = isActive ? "🖼️ Change Photo" : "🖼️ Photo Cursor";
       removeBtn.disabled = !isActive;
       removeBtn.classList.toggle("danger-pill", isActive);
     }
@@ -753,7 +1026,7 @@
         steadyDot.classList.add("photo-active");
         steadyOn = true;
         document.getElementById("btn-steady").classList.add("active");
-        document.getElementById("btn-steady").textContent = "🎯 Steady Guide: ON";
+        document.getElementById("btn-steady").textContent = "🎯 Steady: ON";
 
         setPhotoCursorUI(true);
         updateDotAppearance();
@@ -817,7 +1090,7 @@
       glitterOn = typeof forceState === "boolean" ? forceState : !glitterOn;
       const btn = document.getElementById("btn-glitter");
       btn.classList.toggle("active", glitterOn);
-      btn.textContent = glitterOn ? "✨ Shiny Cursor: ON" : "✨ Shiny Cursor: OFF";
+      btn.textContent = glitterOn ? "✨ Shiny: ON" : "✨ Shiny: OFF";
       updateDotAppearance();
     }
 
@@ -825,7 +1098,7 @@
       steadyOn = typeof forceState === "boolean" ? forceState : !steadyOn;
       const btn = document.getElementById("btn-steady");
       btn.classList.toggle("active", steadyOn);
-      btn.textContent = steadyOn ? "🎯 Steady Guide: ON" : "🎯 Steady Guide: OFF";
+      btn.textContent = steadyOn ? "🎯 Steady: ON" : "🎯 Steady: OFF";
       updateDotAppearance();
     }
 
@@ -834,7 +1107,7 @@
       const isLarge = document.body.classList.contains("large-text");
       const btn = document.getElementById("btn-textsize");
       btn.classList.toggle("active", isLarge);
-      btn.textContent = isLarge ? "🔍 Standard Text (A)" : "🔍 Larger Text (A+)";
+      btn.textContent = isLarge ? "🔍 Normal Text" : "🔍 Larger Text";
     }
 
     function toggleTheme(forceDark) {
@@ -846,7 +1119,7 @@
       const isDark = document.body.classList.contains("dark-mode");
       const btn = document.getElementById("btn-theme");
       btn.classList.toggle("active", isDark);
-      btn.textContent = isDark ? "☀️ Bright Light Mode" : "🌙 Dark Mode";
+      btn.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
     }
 
     /* ==========================================================
@@ -887,8 +1160,17 @@
       window.speechSynthesis.speak(utter);
     }
 
-    function switchVoiceGender() {
-      preferMaleVoice = !preferMaleVoice;
+    function updateVoiceGenderUI() {
+      const btn = document.getElementById("btn-voice-gender");
+      if (btn) {
+        btn.classList.toggle("active", preferMaleVoice);
+        btn.textContent = preferMaleVoice ? "🗣️ Voice: Male" : "🗣️ Voice: Female";
+      }
+    }
+
+    function switchVoiceGender(forceMale) {
+      preferMaleVoice = typeof forceMale === "boolean" ? forceMale : !preferMaleVoice;
+      updateVoiceGenderUI();
       speakText(preferMaleVoice ? "Switched to the male voice." : "Switched to the female voice.");
     }
 
@@ -920,14 +1202,22 @@
 
         statusEl.textContent = data.title;
         replyEl.textContent = data.reply;
+
+        if (data.action === "male_voice") {
+          preferMaleVoice = true;
+          updateVoiceGenderUI();
+        }
+        if (data.action === "female_voice") {
+          preferMaleVoice = false;
+          updateVoiceGenderUI();
+        }
+
         speakText(data.reply);
 
         if (data.action === "glitter_cursor") toggleGlitterCursor(true);
         if (data.action === "steady_cursor") toggleSteadyCursor(true);
         if (data.action === "light_mode") toggleTheme(false);
         if (data.action === "dark_mode") toggleTheme(true);
-        if (data.action === "male_voice") preferMaleVoice = true;
-        if (data.action === "female_voice") preferMaleVoice = false;
         if (data.action === "open_whatsapp") window.open("https://web.whatsapp.com", "_blank");
         if (data.action === "open_email") window.open("https://mail.google.com", "_blank");
       } catch (err) {
@@ -1034,7 +1324,7 @@
     }
 
     /* ==========================================================
-       3. MESSAGE & SCAM FACT-CHECKER
+       3. MESSAGE, LINK & SCAM FACT-CHECKER
        ========================================================== */
     function speakClaimInput() {
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1056,7 +1346,7 @@
     async function checkTextClaim() {
       const content = document.getElementById("claim-input").value.trim();
       const btn = document.getElementById("btn-check-text");
-      btn.textContent = "⏳ Checking Trusted News...";
+      btn.textContent = "⏳ Checking Message & Links...";
       btn.disabled = true;
 
       try {
@@ -1068,7 +1358,7 @@
       } catch (e) {
         alert("Could not reach the fact-checker server.");
       } finally {
-        btn.textContent = "✅ Check If It Is True";
+        btn.textContent = "✅ Check If Safe & True";
         btn.disabled = false;
       }
     }
