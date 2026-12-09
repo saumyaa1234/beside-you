@@ -1,9 +1,11 @@
 import io
 import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 import cv2
 import feedparser
 import numpy as np
+import requests
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image
@@ -15,7 +17,7 @@ try:
 except ImportError:
     OLLAMA_AVAILABLE = False
 
-app = FastAPI(title="Beside You — Global, Indian & Bangladeshi Trusted News Fact-Checker")
+app = FastAPI(title="Beside You — India, Bangladesh, UK & Global Trusted Fact-Checker")
 
 
 class NewsSource(BaseModel):
@@ -32,10 +34,26 @@ class Verdict(BaseModel):
     sources: list[NewsSource] = []
 
 
+class ChatTurn(BaseModel):
+    role: str  # "user" or "assistant"
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+    history: list[ChatTurn] = []
+
+
+class ChatResponse(BaseModel):
+    title: str
+    reply: str
+    action: str = "none"  # none | light_mode | dark_mode | male_voice | female_voice | steady_cursor | glitter_cursor | open_whatsapp | open_email | guide_factcheck | end_chat
+
+
 SCAM_PATTERNS = [
     (
-        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block|aadhaar.*link|electricity.*disconnect|bkash.*block|nagad.*pin)",
-        "Phishing / Fake Bank or Mobile Wallet Alert",
+        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block|aadhaar.*link|electricity.*disconnect|bkash.*block|nagad.*pin|rocket.*pin|hmrc.*refund|nhs.*pass)",
+        "Phishing / Fake Bank, Government, or Wallet Alert",
     ),
     (
         r"(forwarded many times|free.*grant|government.*giving|share with 10|miracle cure|pension bonus|free laptop|free recharge|pm.*yojana.*free)",
@@ -63,18 +81,53 @@ KNOWN_MYTH_PATTERNS = [
 ]
 
 STOPWORDS = {
-    "the", "and", "for", "that", "this", "with", "from", "have", "your", "will",
-    "are", "was", "been", "being", "into", "about", "many", "times", "forwarded",
-    "urgent", "share", "please", "today", "now", "click", "here", "free", "just",
-    "breaking", "news", "everyone", "group", "family", "send", "message", "true",
-    "what", "when", "where", "which", "who", "whom", "whose", "why", "how", "very",
-    "really", "actually", "people", "says", "said",
+    "the", "and", "for", "that", "this", "with", "from", "have", "has", "had",
+    "your", "will", "would", "could", "should", "are", "was", "were", "been",
+    "being", "into", "about", "many", "times", "forwarded", "urgent", "share",
+    "please", "today", "now", "click", "here", "free", "just", "breaking",
+    "news", "everyone", "group", "family", "send", "message", "true", "false",
+    "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
+    "very", "really", "actually", "people", "says", "said", "official", "called",
+    "known", "located", "popular", "famous", "largest", "biggest", "country",
 }
 
 TYPO_MAP = {
     "overflew": "flu",
     "kabadi": "kabaddi",
     "uk": "united kingdom",
+    "bd": "bangladesh",
+}
+
+TRUSTED_DOMAIN_LABELS = {
+    "indianexpress.com": "The Indian Express",
+    "thehindu.com": "The Hindu",
+    "timesofindia.indiatimes.com": "Times of India",
+    "ndtv.com": "NDTV",
+    "hindustantimes.com": "Hindustan Times",
+    "ncert.nic.in": "NCERT (India)",
+    "india.gov.in": "National Portal of India",
+    "mea.gov.in": "Ministry of External Affairs (India)",
+    "thedailystar.net": "The Daily Star",
+    "prothomalo.com": "Prothom Alo",
+    "bdnews24.com": "bdnews24.com",
+    "dhakatribune.com": "Dhaka Tribune",
+    "tbsnews.net": "The Business Standard",
+    "unb.com.bd": "UNB",
+    "ntvbd.com": "NTV Bangla",
+    "jamuna.tv": "Jamuna Television",
+    "channel24bd.tv": "Channel 24",
+    "en.banglapedia.org": "Banglapedia",
+    "bangladesh.gov.bd": "Bangladesh National Portal",
+    "bb.org.bd": "Bangladesh Bank",
+    "theguardian.com": "The Guardian",
+    "bbc.com": "BBC News",
+    "bbc.co.uk": "BBC News",
+    "reuters.com": "Reuters",
+    "apnews.com": "AP News",
+    "britannica.com": "Encyclopaedia Britannica",
+    "nhs.uk": "NHS (UK)",
+    "gov.uk": "GOV.UK",
+    "mayoclinic.org": "Mayo Clinic",
 }
 
 
@@ -82,73 +135,108 @@ def normalize_and_extract_keywords(text: str) -> list[str]:
     lower = text.lower()
     for wrong, right in TYPO_MAP.items():
         lower = re.sub(rf"\b{re.escape(wrong)}\b", right, lower)
-    words = re.findall(r"[a-zA-Z]{3,}", lower)
+    words = re.findall(r"[a-zA-Z0-9]{3,}", lower)
     keywords = [w for w in words if w not in STOPWORDS]
-    return list(dict.fromkeys(keywords))[:6]
+    return list(dict.fromkeys(keywords))[:7]
 
 
-def whole_word_matches(keywords: list[str], text: str) -> int:
+def keyword_overlap_score(keywords: list[str], text: str) -> int:
     text_lower = text.lower()
-    return sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}\b", text_lower))
+    score = 0
+    for kw in keywords:
+        if re.search(rf"\b{re.escape(kw)}s?\b", text_lower):
+            score += 1
+    return score
+
+
+def query_google_news_rss(sites_clause: str, query: str, hl: str, gl: str, ceid: str, limit: int = 8) -> list[NewsSource]:
+    results: list[NewsSource] = []
+    try:
+        encoded = urllib.parse.quote(f"{sites_clause} {query}")
+        url = f"https://news.google.com/rss/search?q={encoded}&hl={hl}&gl={gl}&ceid={ceid}"
+        feed = feedparser.parse(url)
+        for entry in feed.entries[:limit]:
+            publisher = getattr(getattr(entry, "source", None), "title", "Trusted News")
+            clean_title = re.sub(r"\s+-\s+[^-]+$", "", entry.title).strip()
+            results.append(NewsSource(title=clean_title, link=entry.link, publisher=publisher))
+    except Exception:
+        pass
+    return results
+
+
+def query_reference_portals(query: str) -> list[NewsSource]:
+    results: list[NewsSource] = []
+    ref_sites = (
+        "(site:ncert.nic.in OR site:britannica.com OR site:en.banglapedia.org "
+        "OR site:india.gov.in OR site:nhs.uk OR site:gov.uk OR site:bangladesh.gov.bd)"
+    )
+    try:
+        resp = requests.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": f"{ref_sites} {query}"},
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+            timeout=5,
+        )
+        if resp.status_code == 200:
+            links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', resp.text, re.S)
+            for raw_href, raw_title in links[:8]:
+                title_clean = re.sub(r"<[^>]+>", "", raw_title).strip()
+                uddg_match = re.search(r"uddg=([^&]+)", raw_href)
+                actual_url = urllib.parse.unquote(uddg_match.group(1)) if uddg_match else raw_href
+
+                matched_publisher = None
+                for domain, label in TRUSTED_DOMAIN_LABELS.items():
+                    if domain in actual_url.lower():
+                        matched_publisher = label
+                        break
+
+                if matched_publisher and title_clean:
+                    results.append(NewsSource(title=title_clean, link=actual_url, publisher=matched_publisher))
+    except Exception:
+        pass
+    return results
 
 
 def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]:
-    """
-    Searches strictly across verified editorial and institutional sources (no crowd-edited wikis):
-    1. Global, Indian & Bangladeshi Reputable News: BBC, Reuters, AP, The Hindu, Indian Express, NDTV, Times of India, Hindustan Times, NTV Bangla, Jamuna Television, The Guardian
-    2. Everyday Medical & Institutional Reference: NHS, Mayo Clinic, Britannica
-    3. Certified Fact-Checkers: PIB Fact Check, Alt News, BOOM Live, Factly, Rumor Scanner (Bangladesh), Snopes, Full Fact, FactCheck.org
-    """
     keywords = normalize_and_extract_keywords(claim_text)
     if not keywords:
         return [], []
 
     query = " ".join(keywords)
-    trusted_matches: list[NewsSource] = []
-    factcheck_debunks: list[NewsSource] = []
-    seen_titles = set()
     min_overlap = 2 if len(keywords) >= 2 else 1
 
-    # 1. Search Global, Indian & Bangladeshi Reputable News & Institutional Sites
-    try:
-        reputable_sites = (
-            "(site:bbc.com OR site:bbc.co.uk OR site:reuters.com OR site:apnews.com "
-            "OR site:thehindu.com OR site:indianexpress.com OR site:ndtv.com "
-            "OR site:timesofindia.indiatimes.com OR site:hindustantimes.com "
-            "OR site:ntvbd.com OR site:jamuna.tv "
-            "OR site:theguardian.com OR site:nhs.uk OR site:mayoclinic.org OR site:britannica.com)"
-        )
-        encoded = urllib.parse.quote(f"{reputable_sites} {query}")
-        rss_url = f"https://news.google.com/rss/search?q={encoded}&hl=en"
-        feed = feedparser.parse(rss_url)
+    india_sites = "(site:indianexpress.com OR site:thehindu.com OR site:timesofindia.indiatimes.com OR site:ndtv.com OR site:hindustantimes.com)"
+    bd_sites = "(site:thedailystar.net OR site:prothomalo.com OR site:bdnews24.com OR site:dhakatribune.com OR site:tbsnews.net OR site:ntvbd.com OR site:jamuna.tv OR site:channel24bd.tv)"
+    uk_global_sites = "(site:theguardian.com OR site:bbc.com OR site:bbc.co.uk OR site:reuters.com OR site:apnews.com)"
+    fc_sites = "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in OR site:rumorscanner.com OR site:dismislab.com OR site:fact-watch.org OR site:fullfact.org OR site:snopes.com)"
 
-        for entry in feed.entries[:15]:
-            title = entry.title
-            if title in seen_titles:
-                continue
-            if whole_word_matches(keywords, title) >= min_overlap:
-                seen_titles.add(title)
-                publisher = getattr(getattr(entry, "source", None), "title", "Trusted News")
-                trusted_matches.append(NewsSource(title=title, link=entry.link, publisher=publisher))
-            if len(trusted_matches) >= 3:
-                break
-    except Exception:
-        pass
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        fut_in = executor.submit(query_google_news_rss, india_sites, query, "en-IN", "IN", "IN:en", 8)
+        fut_bd = executor.submit(query_google_news_rss, bd_sites, query, "en-BD", "BD", "BD:en", 8)
+        fut_uk = executor.submit(query_google_news_rss, uk_global_sites, query, "en-GB", "GB", "GB:en", 8)
+        fut_ref = executor.submit(query_reference_portals, query)
+        fut_fc = executor.submit(query_google_news_rss, fc_sites, query, "en", "US", "US:en", 6)
 
-    # 2. Check Dedicated Global, Indian & Bangladeshi Fact-Checkers
-    try:
-        fc_sites = (
-            "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in "
-            "OR site:rumorscanner.com OR site:snopes.com OR site:fullfact.org OR site:factcheck.org)"
-        )
-        encoded_fc = urllib.parse.quote(f"{fc_sites} {query}")
-        fc_feed = feedparser.parse(f"https://news.google.com/rss/search?q={encoded_fc}&hl=en")
-        for entry in fc_feed.entries[:6]:
-            if whole_word_matches(keywords, entry.title) >= min_overlap:
-                publisher = getattr(getattr(entry, "source", None), "title", "Fact-Checker")
-                factcheck_debunks.append(NewsSource(title=entry.title, link=entry.link, publisher=publisher))
-    except Exception:
-        pass
+        raw_candidates = fut_in.result() + fut_bd.result() + fut_uk.result() + fut_ref.result()
+        raw_fc = fut_fc.result()
+
+    scored_matches: list[tuple[int, NewsSource]] = []
+    seen_titles = set()
+    for item in raw_candidates:
+        norm_title = item.title.lower()
+        if norm_title in seen_titles:
+            continue
+        score = keyword_overlap_score(keywords, f"{item.title} {item.publisher}")
+        if score >= min_overlap:
+            seen_titles.add(norm_title)
+            scored_matches.append((score, item))
+
+    scored_matches.sort(key=lambda pair: pair[0], reverse=True)
+    trusted_matches = [item for _, item in scored_matches[:4]]
+
+    factcheck_debunks = [
+        fc for fc in raw_fc if keyword_overlap_score(keywords, fc.title) >= min_overlap
+    ][:3]
 
     return trusted_matches, factcheck_debunks
 
@@ -158,6 +246,111 @@ async def home():
     return FileResponse("templates/index.html")
 
 
+@app.post("/api/chat", response_model=ChatResponse)
+async def conversational_chat(req: ChatRequest):
+    user_msg = req.message.strip()
+    cmd = user_msg.lower()
+
+    # 1. Explicit UI / Accessibility Commands
+    if re.search(r"\b(bye|goodbye|stop chatting|end chat|that's all|nothing else)\b", cmd) and len(cmd.split()) <= 6:
+        return ChatResponse(
+            title="Voice chat ended. I'm right here whenever you need me!",
+            reply="Goodbye for now! Take good care of yourself, and press Speak to Beside You anytime you want to talk again.",
+            action="end_chat",
+        )
+    if "male voice" in cmd or "man voice" in cmd:
+        return ChatResponse(title="Switched to Male Voice", reply="I switched to the male voice for you. How does this sound?", action="male_voice")
+    if "female voice" in cmd or "woman voice" in cmd:
+        return ChatResponse(title="Switched to Female Voice", reply="I switched to the female voice for you. How does this sound?", action="female_voice")
+    if "light mode" in cmd or "bright mode" in cmd or "brighten" in cmd:
+        return ChatResponse(title="Switched to Bright Light Mode", reply="I brightened the screen for you so it is easier on your eyes.", action="light_mode")
+    if "dark mode" in cmd:
+        return ChatResponse(title="Switched to Dark Mode", reply="I switched the screen to dark mode for you.", action="dark_mode")
+    if "glitter" in cmd or "shiny" in cmd:
+        return ChatResponse(title="Glitter & Shiny Cursor On", reply="I turned on the shiny glitter cursor so you can easily spot where your mouse is.", action="glitter_cursor")
+    if "steady cursor" in cmd or "mouse guide" in cmd or "hand shaking" in cmd:
+        return ChatResponse(title="Steady Cursor Guide On", reply="I turned on your steady cursor guide to smooth out any hand tremor.", action="steady_cursor")
+    if "open whatsapp" in cmd:
+        return ChatResponse(title="Opening WhatsApp Web", reply="I opened WhatsApp Web in a new tab for you.", action="open_whatsapp")
+    if "open email" in cmd or "open gmail" in cmd:
+        return ChatResponse(title="Opening Email", reply="I opened your email in a new tab for you.", action="open_email")
+
+    # 2. If user specifically asks to verify a WhatsApp forward or claim, guide them to the Dictation button
+    if re.search(r"\b(fact check|check a message|verify a message|check this forward|is it true or false)\b", cmd):
+        return ChatResponse(
+            title="Use 'Speak Message Instead of Typing' Below",
+            reply="I would love to verify that for you! Please tap the blue 'Speak Message Instead of Typing' button in Section 1 below and read the message out loud.",
+            action="guide_factcheck",
+        )
+
+    # 3. Genuine Context-Aware Conversation via Local Ollama (Remembers full chat history, never repeats "How are you?")
+    if OLLAMA_AVAILABLE:
+        try:
+            messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are Beside You, a warm, empathetic, intelligent conversational companion for older and disabled computer users. "
+                        "Read the conversation history carefully. NEVER repeat a question you already asked (like 'How are you doing?'). "
+                        "Directly acknowledge what the user actually said—if they told you how they feel, respond with genuine empathy and a relevant follow-up thought or gentle question about what they just shared. "
+                        "Keep your answer natural, warm, and concise (2 to 3 spoken sentences)."
+                    ),
+                }
+            ]
+            for turn in req.history[-8:]:
+                messages.append({"role": turn.role, "content": turn.content})
+            messages.append({"role": "user", "content": user_msg})
+
+            res = ollama.chat(model="qwen3:4b", messages=messages, options={"temperature": 0.6})
+            reply_text = res.message.content.strip()
+            # Clean any accidental thinking tags if present
+            reply_text = re.sub(r"<think>.*?</think>", "", reply_text, flags=re.S).strip()
+            if reply_text:
+                return ChatResponse(title="Beside You", reply=reply_text, action="none")
+        except Exception:
+            pass
+
+    # 4. Context-Aware Natural Fallback (Tracks previous assistant messages so it NEVER repeats itself)
+    past_assistant_text = " ".join(t.content.lower() for t in req.history if t.role == "assistant")
+
+    if any(w in cmd for w in ["tired", "exhausted", "sleepy", "fatigued"]):
+        return ChatResponse(
+            title="Take It Easy Today",
+            reply="I hear that you are feeling tired. Have you had a chance to rest or drink a glass of water recently? We can take things completely at your pace.",
+        )
+    if any(w in cmd for w in ["sad", "lonely", "down", "upset", "stressed", "worried", "anxious", "not good", "not great", "bad day"]):
+        return ChatResponse(
+            title="I Am Right Here With You",
+            reply="I am really sorry you are feeling that way, and I am glad you shared it with me. Sometimes talking things through helps—what has been on your mind today?",
+        )
+    if any(w in cmd for w in ["good", "great", "happy", "wonderful", "fine", "well", "better", "fantastic", "okay"]):
+        return ChatResponse(
+            title="So Glad to Hear That!",
+            reply="I am really glad to hear you are feeling good! Are you planning anything relaxing today, or working on something on your computer?",
+        )
+    if "how are you" in cmd or "how r u" in cmd:
+        return ChatResponse(
+            title="Doing Great, Thank You!",
+            reply="I am doing very well, thank you for asking! I always enjoy chatting with you. What have you been up to today?",
+        )
+    if "time" in cmd:
+        from datetime import datetime
+        now_t = datetime.now().strftime("%I:%M %p")
+        return ChatResponse(title=f"It is {now_t}", reply=f"The current time is {now_t}. What else would you like to chat about?")
+
+    # Never repeat "How are you doing?" if already asked earlier in the conversation
+    if "how is your day" in past_assistant_text or "how are you" in past_assistant_text:
+        return ChatResponse(
+            title="I'm Listening",
+            reply=f"That makes complete sense. You mentioned {user_msg}. Tell me a little more about that—I'm enjoying our conversation.",
+        )
+
+    return ChatResponse(
+        title="I Hear You",
+        reply=f"Thank you for sharing that with me. Tell me more about what you're thinking or doing right now.",
+    )
+
+
 @app.post("/api/check-text", response_model=Verdict)
 async def check_text(content: str = Form(...)):
     cleaned = content.strip()
@@ -165,15 +358,14 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="CAUTION",
             title="Nothing Entered Yet",
-            explanation="Paste a message or claim first so I can check it against BBC, Indian & Bangladeshi newspapers, and trusted references.",
-            advice="Type or paste a message above and press Check.",
+            explanation="Paste or speak a message first so I can check it against The Indian Express, The Hindu, Times of India, NCERT, The Daily Star, The Guardian, and BBC.",
+            advice="Type, paste, or speak a message above and press Check.",
             sources=[],
         )
 
     lower = cleaned.lower()
     trusted_matches, factcheck_debunks = verify_sources(cleaned)
 
-    # RED (DANGER): Scam / Phishing Traps
     for pattern, label in SCAM_PATTERNS:
         if re.search(pattern, lower):
             return Verdict(
@@ -184,7 +376,6 @@ async def check_text(content: str = Form(...)):
                 sources=factcheck_debunks[:2],
             )
 
-    # RED (DANGER): Known Debunked Myths
     for pattern, title, explanation, advice in KNOWN_MYTH_PATTERNS:
         if re.search(pattern, lower):
             return Verdict(
@@ -195,7 +386,6 @@ async def check_text(content: str = Form(...)):
                 sources=(factcheck_debunks + trusted_matches)[:3],
             )
 
-    # RED (DANGER): Explicitly flagged by Fact-Checkers as fake/hoax
     if factcheck_debunks and any(
         w in factcheck_debunks[0].title.lower()
         for w in ["false", "fake", "hoax", "debunk", "misleading", "fact check", "no,", "not true"]
@@ -203,17 +393,16 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="DANGER",
             title="RED ALERT: Debunked by Fact-Checkers",
-            explanation="Independent fact-checking organizations (such as PIB Fact Check, Alt News, Rumor Scanner, BOOM, or Snopes) have investigated this claim and found it to be false or misleading.",
+            explanation="Independent fact-checking organizations (such as PIB Fact Check, Alt News, Rumor Scanner, Full Fact, BOOM, or Snopes) have investigated this claim and found it to be false or misleading.",
             advice="Tap the fact-check report below to see the truth, and avoid sharing this forward.",
             sources=(factcheck_debunks + trusted_matches)[:3],
         )
 
-    # Local Ollama Reasoning (Traffic-Light Classified)
     if OLLAMA_AVAILABLE:
         try:
             evidence = "\n".join([f"- {s.title} ({s.publisher})" for s in trusted_matches])
             if not evidence:
-                evidence = "No direct matching articles found in trusted news outlets."
+                evidence = "No direct matching articles found in trusted news or NCERT/Britannica reference portals."
 
             res = ollama.chat(
                 model="qwen3:4b",
@@ -223,7 +412,7 @@ async def check_text(content: str = Form(...)):
                         "content": (
                             "You are Beside You, a traffic-light fact-checker for older adults. "
                             "Classify the user's statement into one of three levels:\n"
-                            "- SAFE (Green): The statement is true, well-established fact, or backed by the trusted news/editorial sources provided.\n"
+                            "- SAFE (Green): The statement is true, well-established fact, or backed by the trusted news/NCERT/Britannica sources provided.\n"
                             "- CAUTION (Orange): The topic is partly in the news or unconfirmed, so the user should read carefully before sharing.\n"
                             "- DANGER (Red): The statement is factually false, a myth, or a scam.\n"
                             "Explain clearly in 2 warm sentences."
@@ -243,24 +432,22 @@ async def check_text(content: str = Form(...)):
         except Exception:
             pass
 
-    # Deterministic Traffic-Light Classification
     keywords = normalize_and_extract_keywords(cleaned)
-    strong_news_hit = any(whole_word_matches(keywords, s.title) >= 2 for s in trusted_matches)
+    strong_hit = any(keyword_overlap_score(keywords, s.title) >= 2 for s in trusted_matches)
 
-    # GREEN (SAFE): Confirmed by trusted news or institutional references
-    if strong_news_hit:
+    if strong_hit:
+        publishers_found = ", ".join(dict.fromkeys(s.publisher for s in trusted_matches[:3]))
         return Verdict(
             risk_level="SAFE",
-            title="GREEN: Verified — Backed by Trusted Sources",
+            title=f"GREEN: Verified — Confirmed by {publishers_found}",
             explanation=(
-                "This matches verified reporting from trusted outlets like BBC News, The Hindu, Indian Express, NTV Bangla, Jamuna Television, Reuters, or Britannica. "
-                "Tap any source below if you would like to read more."
+                f"This matches verified reporting and educational references from {publishers_found}. "
+                "Tap any source below if you would like to read the full article."
             ),
             advice="This appears accurate and safe to discuss or share.",
             sources=trusted_matches,
         )
 
-    # ORANGE (CAUTION): Single-keyword partial match
     if trusted_matches:
         return Verdict(
             risk_level="CAUTION",
@@ -273,14 +460,13 @@ async def check_text(content: str = Form(...)):
             sources=trusted_matches,
         )
 
-    # ORANGE (CAUTION): No sources found yet
     return Verdict(
         risk_level="CAUTION",
         title="ORANGE: Unverified — Not Yet Confirmed by Trusted Sources",
         explanation=(
-            "I checked BBC News, The Hindu, Indian Express, NTV Bangla, Jamuna Television, Reuters, NHS, and Britannica, and found no confirmation for this claim."
+            "I checked The Indian Express, The Hindu, Times of India, NCERT, The Daily Star, The Guardian, BBC News, and Banglapedia, and found no confirmation for this claim."
         ),
-        advice="Hold off on sharing this until a trusted outlet reports on it.",
+        advice="Hold off on sharing this until a trusted outlet or official portal confirms it.",
         sources=[],
     )
 
