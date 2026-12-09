@@ -1,4 +1,4 @@
-cat << 'EOF' > requirements.txt
+streamlit
 fastapi
 uvicorn
 python-multipart
@@ -13,5 +13,3 @@ feedparser
 requests
 pydantic
 ollama
-EOF
-git add requirements.txt && git commit -m "Add requirements.txt" && git push
