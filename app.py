@@ -2,6 +2,7 @@ import io
 import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import cv2
 import feedparser
 import numpy as np
@@ -16,6 +17,21 @@ try:
     OLLAMA_AVAILABLE = True
 except ImportError:
     OLLAMA_AVAILABLE = False
+
+# Load Real Pretrained Vision-Transformer Deepfake Detector
+DEEPFAKE_PIPELINE = None
+DEEPFAKE_LOAD_ERROR = ""
+try:
+    from transformers import pipeline
+    print("Loading neural deepfake detection model (prithivMLmods/Deep-Fake-Detector-v2-Model)...")
+    DEEPFAKE_PIPELINE = pipeline(
+        "image-classification",
+        model="prithivMLmods/Deep-Fake-Detector-v2-Model",
+    )
+    print("Neural deepfake detection model loaded successfully!")
+except Exception as e:
+    DEEPFAKE_LOAD_ERROR = str(e)
+    print(f"WARNING: Could not load neural deepfake model: {DEEPFAKE_LOAD_ERROR}")
 
 app = FastAPI(title="Beside You — India, Bangladesh, UK & Global Trusted Fact-Checker")
 
@@ -35,7 +51,7 @@ class Verdict(BaseModel):
 
 
 class ChatTurn(BaseModel):
-    role: str  # "user" or "assistant"
+    role: str
     content: str
 
 
@@ -47,7 +63,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     title: str
     reply: str
-    action: str = "none"  # none | light_mode | dark_mode | male_voice | female_voice | steady_cursor | glitter_cursor | open_whatsapp | open_email | guide_factcheck | end_chat
+    action: str = "none"
 
 
 SCAM_PATTERNS = [
@@ -119,6 +135,7 @@ TRUSTED_DOMAIN_LABELS = {
     "en.banglapedia.org": "Banglapedia",
     "bangladesh.gov.bd": "Bangladesh National Portal",
     "bb.org.bd": "Bangladesh Bank",
+    "liberationwarmuseumbd.org": "Liberation War Museum",
     "theguardian.com": "The Guardian",
     "bbc.com": "BBC News",
     "bbc.co.uk": "BBC News",
@@ -168,7 +185,8 @@ def query_reference_portals(query: str) -> list[NewsSource]:
     results: list[NewsSource] = []
     ref_sites = (
         "(site:ncert.nic.in OR site:britannica.com OR site:en.banglapedia.org "
-        "OR site:india.gov.in OR site:nhs.uk OR site:gov.uk OR site:bangladesh.gov.bd)"
+        "OR site:india.gov.in OR site:nhs.uk OR site:gov.uk OR site:bangladesh.gov.bd "
+        "OR site:bb.org.bd OR site:liberationwarmuseumbd.org)"
     )
     try:
         resp = requests.post(
@@ -206,9 +224,9 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]
     min_overlap = 2 if len(keywords) >= 2 else 1
 
     india_sites = "(site:indianexpress.com OR site:thehindu.com OR site:timesofindia.indiatimes.com OR site:ndtv.com OR site:hindustantimes.com)"
-    bd_sites = "(site:thedailystar.net OR site:prothomalo.com OR site:bdnews24.com OR site:dhakatribune.com OR site:tbsnews.net OR site:ntvbd.com OR site:jamuna.tv OR site:channel24bd.tv)"
+    bd_sites = "(site:thedailystar.net OR site:prothomalo.com OR site:bdnews24.com OR site:dhakatribune.com OR site:tbsnews.net OR site:unb.com.bd OR site:ntvbd.com OR site:jamuna.tv OR site:channel24bd.tv)"
     uk_global_sites = "(site:theguardian.com OR site:bbc.com OR site:bbc.co.uk OR site:reuters.com OR site:apnews.com)"
-    fc_sites = "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in OR site:rumorscanner.com OR site:dismislab.com OR site:fact-watch.org OR site:fullfact.org OR site:snopes.com)"
+    fc_sites = "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in OR site:rumorscanner.com OR site:dismislab.com OR site:fact-watch.org OR site:boombd.com OR site:fullfact.org OR site:snopes.com)"
 
     with ThreadPoolExecutor(max_workers=5) as executor:
         fut_in = executor.submit(query_google_news_rss, india_sites, query, "en-IN", "IN", "IN:en", 8)
@@ -241,6 +259,34 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]
     return trusted_matches, factcheck_debunks
 
 
+def extract_face_crop(pil_img: Image.Image) -> Image.Image | None:
+    """Extracts a padded square face crop for the 224x224 Vision Transformer deepfake model."""
+    rgb = np.array(pil_img)
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48))
+    if len(faces) == 0:
+        return None
+    (fx, fy, fw, fh) = max(faces, key=lambda rect: rect[2] * rect[3])
+    h, w = gray.shape
+    pad_x, pad_y = int(fw * 0.25), int(fh * 0.25)
+    x1, y1 = max(0, fx - pad_x), max(0, fy - pad_y)
+    x2, y2 = min(w, fx + fw + pad_x), min(h, fy + fh + pad_y)
+    return pil_img.crop((x1, y1, x2, y2))
+
+
+def score_image_with_vit(pil_img: Image.Image) -> float:
+    """Runs prithivMLmods/Deep-Fake-Detector-v2-Model and returns probability of Deepfake (0.0 to 1.0)."""
+    preds = DEEPFAKE_PIPELINE(pil_img)
+    for item in preds:
+        label = item["label"].strip().lower()
+        if label in ("deepfake", "fake", "ai"):
+            return float(item["score"])
+        if label in ("realism", "real"):
+            return 1.0 - float(item["score"])
+    return 0.0
+
+
 @app.get("/")
 async def home():
     return FileResponse("templates/index.html")
@@ -251,7 +297,6 @@ async def conversational_chat(req: ChatRequest):
     user_msg = req.message.strip()
     cmd = user_msg.lower()
 
-    # 1. Explicit UI / Accessibility Commands
     if re.search(r"\b(bye|goodbye|stop chatting|end chat|that's all|nothing else)\b", cmd) and len(cmd.split()) <= 6:
         return ChatResponse(
             title="Voice chat ended. I'm right here whenever you need me!",
@@ -275,7 +320,6 @@ async def conversational_chat(req: ChatRequest):
     if "open email" in cmd or "open gmail" in cmd:
         return ChatResponse(title="Opening Email", reply="I opened your email in a new tab for you.", action="open_email")
 
-    # 2. If user specifically asks to verify a WhatsApp forward or claim, guide them to the Dictation button
     if re.search(r"\b(fact check|check a message|verify a message|check this forward|is it true or false)\b", cmd):
         return ChatResponse(
             title="Use 'Speak Message Instead of Typing' Below",
@@ -283,7 +327,6 @@ async def conversational_chat(req: ChatRequest):
             action="guide_factcheck",
         )
 
-    # 3. Genuine Context-Aware Conversation via Local Ollama (Remembers full chat history, never repeats "How are you?")
     if OLLAMA_AVAILABLE:
         try:
             messages = [
@@ -303,14 +346,12 @@ async def conversational_chat(req: ChatRequest):
 
             res = ollama.chat(model="qwen3:4b", messages=messages, options={"temperature": 0.6})
             reply_text = res.message.content.strip()
-            # Clean any accidental thinking tags if present
             reply_text = re.sub(r"<think>.*?</think>", "", reply_text, flags=re.S).strip()
             if reply_text:
                 return ChatResponse(title="Beside You", reply=reply_text, action="none")
         except Exception:
             pass
 
-    # 4. Context-Aware Natural Fallback (Tracks previous assistant messages so it NEVER repeats itself)
     past_assistant_text = " ".join(t.content.lower() for t in req.history if t.role == "assistant")
 
     if any(w in cmd for w in ["tired", "exhausted", "sleepy", "fatigued"]):
@@ -334,11 +375,9 @@ async def conversational_chat(req: ChatRequest):
             reply="I am doing very well, thank you for asking! I always enjoy chatting with you. What have you been up to today?",
         )
     if "time" in cmd:
-        from datetime import datetime
         now_t = datetime.now().strftime("%I:%M %p")
         return ChatResponse(title=f"It is {now_t}", reply=f"The current time is {now_t}. What else would you like to chat about?")
 
-    # Never repeat "How are you doing?" if already asked earlier in the conversation
     if "how is your day" in past_assistant_text or "how are you" in past_assistant_text:
         return ChatResponse(
             title="I'm Listening",
@@ -475,30 +514,56 @@ async def check_text(content: str = Form(...)):
 async def check_media(file: UploadFile = File(...)):
     contents = await file.read()
     img = Image.open(io.BytesIO(contents)).convert("RGB")
-    frame = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
-    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
+    if DEEPFAKE_PIPELINE is None:
+        return Verdict(
+            risk_level="CAUTION",
+            title="ORANGE: Neural Deepfake Model Not Installed",
+            explanation=(
+                f"Install 'transformers' and 'torch' so the Vision Transformer deepfake model can run. ({DEEPFAKE_LOAD_ERROR})"
+            ),
+            advice="Run: pip install transformers torch torchvision",
+            sources=[],
+        )
 
-    if len(faces) > 0:
-        (x, y, w, h) = faces[0]
-        face_roi = gray[y : y + h, x : x + w]
-        laplacian_var = cv2.Laplacian(face_roi, cv2.CV_64F).var()
+    # Evaluate both full image and padded face crop (224x224 ViT input) and take peak fake probability
+    full_fake_prob = score_image_with_vit(img)
+    face_crop = extract_face_crop(img)
+    face_fake_prob = score_image_with_vit(face_crop) if face_crop is not None else full_fake_prob
+    fake_prob = max(full_fake_prob, face_fake_prob)
 
-        if laplacian_var < 55.0:
-            return Verdict(
-                risk_level="CAUTION",
-                title="ORANGE: Possible AI / Deepfake Manipulation",
-                explanation="The face in this image shows unnatural skin smoothing and edge blending often seen in AI-generated deepfakes.",
-                advice="If this person is asking for money or urgent help, call them directly on their real phone number.",
-                sources=[],
-            )
+    pct = round(fake_prob * 100)
+    print(f"[Deepfake Check] full_prob={full_fake_prob:.3f}, face_prob={face_fake_prob:.3f} -> {pct}%")
 
+    if fake_prob >= 0.50:
+        return Verdict(
+            risk_level="DANGER",
+            title=f"RED ALERT: Deepfake / AI-Generated Image Detected ({pct}% Confidence)",
+            explanation=(
+                f"Our Vision Transformer deepfake detector analyzed the facial structure and pixel patterns and flagged this image as {pct}% likely to be AI-generated or face-swapped."
+            ),
+            advice="Do not trust urgent video calls, celebrity endorsements, or money asks connected to this image—call the person directly on their known number.",
+            sources=[],
+        )
+
+    if fake_prob >= 0.25:
+        return Verdict(
+            risk_level="CAUTION",
+            title=f"ORANGE: Suspicious Manipulation Signals ({pct}% AI Score)",
+            explanation=(
+                f"The neural detector found moderate signs of heavy digital retouching or synthetic generation ({pct}% deepfake probability)."
+            ),
+            advice="Verify who sent this image before believing or sharing any claims attached to it.",
+            sources=[],
+        )
+
+    real_pct = 100 - pct
     return Verdict(
         risk_level="SAFE",
-        title="GREEN: Image Appears Natural",
-        explanation="No obvious facial blending artifacts or fake system warning overlays were detected.",
-        advice="Always double-check who sent the photo or video before trusting urgent claims.",
+        title=f"GREEN: Image Appears Authentic ({real_pct}% Real)",
+        explanation=(
+            f"Our Vision Transformer deepfake model inspected the facial features and lighting and found {real_pct}% consistency with an authentic photograph."
+        ),
+        advice="Even with authentic-looking photos, always verify urgent financial requests independently.",
         sources=[],
     )
