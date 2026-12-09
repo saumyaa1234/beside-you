@@ -4,7 +4,6 @@ import urllib.parse
 import cv2
 import feedparser
 import numpy as np
-import requests
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image
@@ -16,7 +15,7 @@ try:
 except ImportError:
     OLLAMA_AVAILABLE = False
 
-app = FastAPI(title="Beside You — Global & Indian Trusted News Fact-Checker")
+app = FastAPI(title="Beside You — Global, Indian & Bangladeshi Trusted News Fact-Checker")
 
 
 class NewsSource(BaseModel):
@@ -35,8 +34,8 @@ class Verdict(BaseModel):
 
 SCAM_PATTERNS = [
     (
-        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block|aadhaar.*link|electricity.*disconnect)",
-        "Phishing / Fake Bank or Utility Alert",
+        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block|aadhaar.*link|electricity.*disconnect|bkash.*block|nagad.*pin)",
+        "Phishing / Fake Bank or Mobile Wallet Alert",
     ),
     (
         r"(forwarded many times|free.*grant|government.*giving|share with 10|miracle cure|pension bonus|free laptop|free recharge|pm.*yojana.*free)",
@@ -59,7 +58,7 @@ KNOWN_MYTH_PATTERNS = [
         r"unesco.*(best|greatest).*(anthem|prime minister|flag|language|currency)",
         "False Claim — Viral UNESCO Hoax",
         "UNESCO never ranks or declares the 'best national anthem', 'best prime minister', 'best language', or 'GPS chip in currency notes'.",
-        "This is a known fake forward debunked by Indian and international fact-checkers.",
+        "This is a known fake forward debunked by South Asian and international fact-checkers.",
     ),
 ]
 
@@ -93,16 +92,16 @@ def whole_word_matches(keywords: list[str], text: str) -> int:
     return sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}\b", text_lower))
 
 
-def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource], str]:
+def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]:
     """
-    Searches across:
-    1. Global & Indian Reputable Newspapers: BBC, Reuters, AP, The Hindu, Indian Express, NDTV, Times of India, Hindustan Times, The Guardian
-    2. Everyday Health & Reference: NHS, Mayo Clinic, National Geographic, Britannica, Wikipedia
-    3. Global & Indian Fact-Checkers: PIB Fact Check, Alt News, BOOM Live, Factly, Snopes, Full Fact
+    Searches strictly across verified editorial and institutional sources (no crowd-edited wikis):
+    1. Global, Indian & Bangladeshi Reputable News: BBC, Reuters, AP, The Hindu, Indian Express, NDTV, Times of India, Hindustan Times, NTV Bangla, Jamuna Television, The Guardian
+    2. Everyday Medical & Institutional Reference: NHS, Mayo Clinic, Britannica
+    3. Certified Fact-Checkers: PIB Fact Check, Alt News, BOOM Live, Factly, Rumor Scanner (Bangladesh), Snopes, Full Fact, FactCheck.org
     """
     keywords = normalize_and_extract_keywords(claim_text)
     if not keywords:
-        return [], [], ""
+        return [], []
 
     query = " ".join(keywords)
     trusted_matches: list[NewsSource] = []
@@ -110,12 +109,13 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource],
     seen_titles = set()
     min_overlap = 2 if len(keywords) >= 2 else 1
 
-    # 1. Search Global + Indian Reputable News & Everyday Knowledge Sites
+    # 1. Search Global, Indian & Bangladeshi Reputable News & Institutional Sites
     try:
         reputable_sites = (
             "(site:bbc.com OR site:bbc.co.uk OR site:reuters.com OR site:apnews.com "
             "OR site:thehindu.com OR site:indianexpress.com OR site:ndtv.com "
             "OR site:timesofindia.indiatimes.com OR site:hindustantimes.com "
+            "OR site:ntvbd.com OR site:jamuna.tv "
             "OR site:theguardian.com OR site:nhs.uk OR site:mayoclinic.org OR site:britannica.com)"
         )
         encoded = urllib.parse.quote(f"{reputable_sites} {query}")
@@ -135,11 +135,11 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource],
     except Exception:
         pass
 
-    # 2. Check Dedicated Indian & Global Fact-Checkers (PIB Fact Check, Alt News, BOOM, Factly, Snopes, Full Fact)
+    # 2. Check Dedicated Global, Indian & Bangladeshi Fact-Checkers
     try:
         fc_sites = (
             "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in "
-            "OR site:snopes.com OR site:fullfact.org OR site:factcheck.org)"
+            "OR site:rumorscanner.com OR site:snopes.com OR site:fullfact.org OR site:factcheck.org)"
         )
         encoded_fc = urllib.parse.quote(f"{fc_sites} {query}")
         fc_feed = feedparser.parse(f"https://news.google.com/rss/search?q={encoded_fc}&hl=en")
@@ -150,38 +150,7 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource],
     except Exception:
         pass
 
-    # 3. Check Wikipedia / Everyday General Knowledge
-    wiki_summary = ""
-    try:
-        wiki_resp = requests.get(
-            "https://en.wikipedia.org/w/api.php",
-            params={
-                "action": "query",
-                "list": "search",
-                "srsearch": query,
-                "format": "json",
-                "srlimit": 2,
-            },
-            headers={"User-Agent": "BesideYouHackathonApp/1.0"},
-            timeout=4,
-        ).json()
-        search_hits = wiki_resp.get("query", {}).get("search", [])
-        for hit in search_hits:
-            snippet_clean = re.sub(r"<[^>]+>", "", hit.get("snippet", ""))
-            combined_wiki = f"{hit['title']} {snippet_clean}"
-            if whole_word_matches(keywords, combined_wiki) >= min_overlap:
-                wiki_title = hit["title"]
-                wiki_url = f"https://en.wikipedia.org/wiki/{urllib.parse.quote(wiki_title.replace(' ', '_'))}"
-                wiki_summary = f"{wiki_title}: {snippet_clean}"
-                if wiki_title not in seen_titles and len(trusted_matches) < 3:
-                    seen_titles.add(wiki_title)
-                    trusted_matches.append(
-                        NewsSource(title=f"{wiki_title} — Encyclopedia & Culture Reference", link=wiki_url, publisher="Wikipedia")
-                    )
-    except Exception:
-        pass
-
-    return trusted_matches, factcheck_debunks, wiki_summary
+    return trusted_matches, factcheck_debunks
 
 
 @app.get("/")
@@ -196,13 +165,13 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="CAUTION",
             title="Nothing Entered Yet",
-            explanation="Paste a message or claim first so I can check it against BBC, Indian newspapers, and trusted references.",
+            explanation="Paste a message or claim first so I can check it against BBC, Indian & Bangladeshi newspapers, and trusted references.",
             advice="Type or paste a message above and press Check.",
             sources=[],
         )
 
     lower = cleaned.lower()
-    trusted_matches, factcheck_debunks, wiki_summary = verify_sources(cleaned)
+    trusted_matches, factcheck_debunks = verify_sources(cleaned)
 
     # RED (DANGER): Scam / Phishing Traps
     for pattern, label in SCAM_PATTERNS:
@@ -215,7 +184,7 @@ async def check_text(content: str = Form(...)):
                 sources=factcheck_debunks[:2],
             )
 
-    # RED (DANGER): Known Debunked Myths (Now also attaches real Hindu/BBC/PIB articles if found!)
+    # RED (DANGER): Known Debunked Myths
     for pattern, title, explanation, advice in KNOWN_MYTH_PATTERNS:
         if re.search(pattern, lower):
             return Verdict(
@@ -226,7 +195,7 @@ async def check_text(content: str = Form(...)):
                 sources=(factcheck_debunks + trusted_matches)[:3],
             )
 
-    # RED (DANGER): Explicitly flagged by Indian/Global Fact-Checkers as fake/hoax
+    # RED (DANGER): Explicitly flagged by Fact-Checkers as fake/hoax
     if factcheck_debunks and any(
         w in factcheck_debunks[0].title.lower()
         for w in ["false", "fake", "hoax", "debunk", "misleading", "fact check", "no,", "not true"]
@@ -234,7 +203,7 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="DANGER",
             title="RED ALERT: Debunked by Fact-Checkers",
-            explanation="Independent fact-checking organizations (such as PIB Fact Check, Alt News, BOOM, or Snopes) have investigated this claim and found it to be false or misleading.",
+            explanation="Independent fact-checking organizations (such as PIB Fact Check, Alt News, Rumor Scanner, BOOM, or Snopes) have investigated this claim and found it to be false or misleading.",
             advice="Tap the fact-check report below to see the truth, and avoid sharing this forward.",
             sources=(factcheck_debunks + trusted_matches)[:3],
         )
@@ -243,10 +212,8 @@ async def check_text(content: str = Form(...)):
     if OLLAMA_AVAILABLE:
         try:
             evidence = "\n".join([f"- {s.title} ({s.publisher})" for s in trusted_matches])
-            if wiki_summary:
-                evidence += f"\n- Encyclopedia Context: {wiki_summary}"
             if not evidence:
-                evidence = "No direct matching articles found."
+                evidence = "No direct matching articles found in trusted news outlets."
 
             res = ollama.chat(
                 model="qwen3:4b",
@@ -256,8 +223,8 @@ async def check_text(content: str = Form(...)):
                         "content": (
                             "You are Beside You, a traffic-light fact-checker for older adults. "
                             "Classify the user's statement into one of three levels:\n"
-                            "- SAFE (Green): The statement is true, well-known general knowledge, or backed by the trusted news/encyclopedia sources provided.\n"
-                            "- CAUTION (Orange): The topic is partly in the news or ambiguous, so the user should read carefully before sharing.\n"
+                            "- SAFE (Green): The statement is true, well-established fact, or backed by the trusted news/editorial sources provided.\n"
+                            "- CAUTION (Orange): The topic is partly in the news or unconfirmed, so the user should read carefully before sharing.\n"
                             "- DANGER (Red): The statement is factually false, a myth, or a scam.\n"
                             "Explain clearly in 2 warm sentences."
                         ),
@@ -280,13 +247,13 @@ async def check_text(content: str = Form(...)):
     keywords = normalize_and_extract_keywords(cleaned)
     strong_news_hit = any(whole_word_matches(keywords, s.title) >= 2 for s in trusted_matches)
 
-    # GREEN (SAFE): Confirmed by trusted Indian/global news OR encyclopedia knowledge
-    if strong_news_hit or wiki_summary:
+    # GREEN (SAFE): Confirmed by trusted news or institutional references
+    if strong_news_hit:
         return Verdict(
             risk_level="SAFE",
             title="GREEN: Verified — Backed by Trusted Sources",
             explanation=(
-                "This matches verified reporting and established knowledge from trusted outlets like BBC News, The Hindu, Indian Express, Reuters, or encyclopedic references. "
+                "This matches verified reporting from trusted outlets like BBC News, The Hindu, Indian Express, NTV Bangla, Jamuna Television, Reuters, or Britannica. "
                 "Tap any source below if you would like to read more."
             ),
             advice="This appears accurate and safe to discuss or share.",
@@ -311,7 +278,7 @@ async def check_text(content: str = Form(...)):
         risk_level="CAUTION",
         title="ORANGE: Unverified — Not Yet Confirmed by Trusted Sources",
         explanation=(
-            "I checked BBC News, The Hindu, Indian Express, NDTV, PIB Fact Check, Reuters, and Wikipedia, and found no confirmation for this claim."
+            "I checked BBC News, The Hindu, Indian Express, NTV Bangla, Jamuna Television, Reuters, NHS, and Britannica, and found no confirmation for this claim."
         ),
         advice="Hold off on sharing this until a trusted outlet reports on it.",
         sources=[],
