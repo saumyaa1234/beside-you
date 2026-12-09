@@ -11,7 +11,7 @@ import requests
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import ExifTags, Image, ImageOps
 from pydantic import BaseModel
 
 try:
@@ -20,17 +20,17 @@ try:
 except ImportError:
     OLLAMA_AVAILABLE = False
 
-# Load Real Pretrained Vision-Transformer Deepfake Detector
+# Load SigLIP AI-vs-Human Image Detector (~372 MB, trained on modern AI + real photos)
 DEEPFAKE_PIPELINE = None
 DEEPFAKE_LOAD_ERROR = ""
 try:
     from transformers import pipeline
-    print("Loading neural deepfake detection model (prithivMLmods/Deep-Fake-Detector-v2-Model)...")
+    print("Loading neural AI-vs-Real detector (Ateeqq/ai-vs-human-image-detector)...")
     DEEPFAKE_PIPELINE = pipeline(
         "image-classification",
-        model="prithivMLmods/Deep-Fake-Detector-v2-Model",
+        model="Ateeqq/ai-vs-human-image-detector",
     )
-    print("Neural deepfake detection model loaded successfully!")
+    print("Neural AI-vs-Real detector loaded successfully!")
 except Exception as e:
     DEEPFAKE_LOAD_ERROR = str(e)
     print(f"WARNING: Could not load neural deepfake model: {DEEPFAKE_LOAD_ERROR}")
@@ -355,30 +355,86 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource]]
     return trusted_matches, factcheck_debunks
 
 
-def extract_face_crop(pil_img: Image.Image) -> Image.Image | None:
+def has_authentic_camera_exif(pil_img: Image.Image) -> bool:
+    """True when the file carries genuine camera/phone capture metadata (Make, Model, Exposure, etc.)."""
+    try:
+        exif = pil_img.getexif()
+        if not exif:
+            return False
+        tags = {ExifTags.TAGS.get(k, k): v for k, v in exif.items()}
+        camera_keys = {"Make", "Model", "LensModel", "ExposureTime", "FNumber", "ISOSpeedRatings"}
+        return len(camera_keys.intersection(tags.keys())) >= 2
+    except Exception:
+        return False
+
+
+def extract_face_crops(pil_img: Image.Image) -> list[Image.Image]:
+    """Detect frontal and left/right profile faces with contrast equalization and 25% context padding."""
     rgb = np.array(pil_img)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48))
-    if len(faces) == 0:
-        return None
-    (fx, fy, fw, fh) = max(faces, key=lambda rect: rect[2] * rect[3])
+    gray = cv2.equalizeHist(gray)
     h, w = gray.shape
-    pad_x, pad_y = int(fw * 0.25), int(fh * 0.25)
-    x1, y1 = max(0, fx - pad_x), max(0, fy - pad_y)
-    x2, y2 = min(w, fx + fw + pad_x), min(h, fy + fh + pad_y)
-    return pil_img.crop((x1, y1, x2, y2))
+
+    frontal_cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    )
+    profile_cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_profileface.xml"
+    )
+
+    boxes: list[tuple[int, int, int, int]] = []
+
+    frontal = frontal_cascade.detectMultiScale(
+        gray, scaleFactor=1.08, minNeighbors=5, minSize=(48, 48)
+    )
+    if len(frontal) > 0:
+        boxes.extend(tuple(map(int, b)) for b in frontal)
+
+    if not boxes:
+        left_profiles = profile_cascade.detectMultiScale(
+            gray, scaleFactor=1.08, minNeighbors=5, minSize=(48, 48)
+        )
+        if len(left_profiles) > 0:
+            boxes.extend(tuple(map(int, b)) for b in left_profiles)
+
+        flipped_gray = cv2.flip(gray, 1)
+        right_profiles = profile_cascade.detectMultiScale(
+            flipped_gray, scaleFactor=1.08, minNeighbors=5, minSize=(48, 48)
+        )
+        if len(right_profiles) > 0:
+            for fx, fy, fw, fh in right_profiles:
+                boxes.append((int(w - fx - fw), int(fy), int(fw), int(fh)))
+
+    sorted_faces = sorted(boxes, key=lambda rect: rect[2] * rect[3], reverse=True)[:4]
+    crops: list[Image.Image] = []
+
+    for fx, fy, fw, fh in sorted_faces:
+        pad_x, pad_y = int(fw * 0.25), int(fh * 0.25)
+        x1, y1 = max(0, fx - pad_x), max(0, fy - pad_y)
+        x2, y2 = min(w, fx + fw + pad_x), min(h, fy + fh + pad_y)
+        crops.append(pil_img.crop((x1, y1, x2, y2)))
+
+    return crops
+
+
+def _extract_fake_score(preds: list[dict]) -> float:
+    for item in preds:
+        label = item["label"].strip().lower()
+        score = float(item["score"])
+        if label in ("ai", "fake", "deepfake", "artificial", "ai-generated", "label_0"):
+            return score
+        if label in ("hum", "human", "real", "realism", "authentic", "label_1"):
+            return 1.0 - score
+    print(f"[Deepfake Warning] Unexpected model labels: {preds}")
+    return float(preds[0]["score"]) if preds else 0.0
 
 
 def score_image_with_vit(pil_img: Image.Image) -> float:
-    preds = DEEPFAKE_PIPELINE(pil_img)
-    for item in preds:
-        label = item["label"].strip().lower()
-        if label in ("deepfake", "fake", "ai"):
-            return float(item["score"])
-        if label in ("realism", "real"):
-            return 1.0 - float(item["score"])
-    return 0.0
+    """Horizontal-flip Test-Time Augmentation (TTA) on full-context image."""
+    flipped = ImageOps.mirror(pil_img)
+    batch_preds = DEEPFAKE_PIPELINE([pil_img, flipped])
+    scores = [_extract_fake_score(preds) for preds in batch_preds]
+    return sum(scores) / len(scores) if scores else 0.0
 
 
 @app.get("/")
@@ -662,7 +718,17 @@ async def check_text(content: str = Form(...)):
 @app.post("/api/check-media", response_model=Verdict)
 async def check_media(file: UploadFile = File(...)):
     contents = await file.read()
-    img = Image.open(io.BytesIO(contents)).convert("RGB")
+    raw_img = Image.open(io.BytesIO(contents))
+    real_camera_exif = has_authentic_camera_exif(raw_img)
+
+    img = ImageOps.exif_transpose(raw_img).convert("RGB")
+    max_side = max(img.size)
+    if max_side > 1600:
+        scale = 1600 / max_side
+        img = img.resize(
+            (int(img.width * scale), int(img.height * scale)),
+            Image.Resampling.LANCZOS,
+        )
 
     if DEEPFAKE_PIPELINE is None:
         return Verdict(
@@ -676,30 +742,43 @@ async def check_media(file: UploadFile = File(...)):
         )
 
     full_fake_prob = score_image_with_vit(img)
-    face_crop = extract_face_crop(img)
-    face_fake_prob = score_image_with_vit(face_crop) if face_crop is not None else full_fake_prob
-    fake_prob = max(full_fake_prob, face_fake_prob)
+    face_crops = extract_face_crops(img)
+
+    if face_crops:
+        face_probs = [score_image_with_vit(crop) for crop in face_crops]
+        best_face_prob = max(face_probs)
+        fake_prob = (0.65 * full_fake_prob) + (0.35 * best_face_prob)
+    else:
+        best_face_prob = full_fake_prob
+        fake_prob = full_fake_prob
+
+    if real_camera_exif:
+        fake_prob = max(0.0, fake_prob - 0.12)
 
     pct = round(fake_prob * 100)
-    print(f"[Deepfake Check] full_prob={full_fake_prob:.3f}, face_prob={face_fake_prob:.3f} -> {pct}%")
+    print(
+        f"[Deepfake Check] exif={real_camera_exif}, faces={len(face_crops)}, "
+        f"full={full_fake_prob:.3f}, face={best_face_prob:.3f} -> final={pct}%"
+    )
 
-    if fake_prob >= 0.50:
+    if fake_prob >= 0.70:
         return Verdict(
             risk_level="DANGER",
             title=f"RED ALERT: Deepfake / AI-Generated Image Detected ({pct}% Confidence)",
             explanation=(
-                f"Our Vision Transformer deepfake detector analyzed the facial structure and pixel patterns and flagged this image as {pct}% likely to be AI-generated or face-swapped."
+                f"Our neural AI image detector analyzed the facial structure, lighting, and pixel patterns "
+                f"and flagged this image as {pct}% likely to be AI-generated or digitally manipulated."
             ),
             advice="Do not trust urgent video calls, celebrity endorsements, or money asks connected to this image—call the person directly on their known number.",
             sources=[],
         )
 
-    if fake_prob >= 0.25:
+    if fake_prob >= 0.45:
         return Verdict(
             risk_level="CAUTION",
             title=f"ORANGE: Suspicious Manipulation Signals ({pct}% AI Score)",
             explanation=(
-                f"The neural detector found moderate signs of heavy digital retouching or synthetic generation ({pct}% deepfake probability)."
+                f"The neural detector found moderate signs of heavy digital retouching, filters, or synthetic generation ({pct}% deepfake probability)."
             ),
             advice="Verify who sent this image before believing or sharing any claims attached to it.",
             sources=[],
@@ -710,7 +789,7 @@ async def check_media(file: UploadFile = File(...)):
         risk_level="SAFE",
         title=f"GREEN: Image Appears Authentic ({real_pct}% Real)",
         explanation=(
-            f"Our Vision Transformer deepfake model inspected the facial features and lighting and found {real_pct}% consistency with an authentic photograph."
+            f"Our neural detector inspected the facial features, texture, and lighting and found {real_pct}% consistency with an authentic photograph."
         ),
         advice="Even with authentic-looking photos, always verify urgent financial requests independently.",
         sources=[],
