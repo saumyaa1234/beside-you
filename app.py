@@ -16,7 +16,7 @@ try:
 except ImportError:
     OLLAMA_AVAILABLE = False
 
-app = FastAPI(title="Beside You — Traffic-Light Fact & Scam Checker")
+app = FastAPI(title="Beside You — Global & Indian Trusted News Fact-Checker")
 
 
 class NewsSource(BaseModel):
@@ -35,15 +35,15 @@ class Verdict(BaseModel):
 
 SCAM_PATTERNS = [
     (
-        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block)",
-        "Phishing / Fake Bank Alert",
+        r"(account.*suspend|verify.*pin|bank.*freeze|urgent.*action|click.*below|otp|kyc.*update|pan.*block|aadhaar.*link|electricity.*disconnect)",
+        "Phishing / Fake Bank or Utility Alert",
     ),
     (
-        r"(forwarded many times|free.*grant|government.*giving|share with 10|miracle cure|pension bonus|free laptop|free recharge)",
+        r"(forwarded many times|free.*grant|government.*giving|share with 10|miracle cure|pension bonus|free laptop|free recharge|pm.*yojana.*free)",
         "Viral WhatsApp Forward Hoax",
     ),
     (
-        r"(virus detected|call microsoft|computer is infected|win \$|lottery|claim prize|you have won)",
+        r"(virus detected|call microsoft|computer is infected|win \$|lottery|claim prize|you have won|kbc.*lottery)",
         "Tech-Support / Prize Scam",
     ),
 ]
@@ -52,14 +52,14 @@ KNOWN_MYTH_PATTERNS = [
     (
         r"(kabaddi|kabadi|hockey).*national sport.*india|national sport.*india.*(kabaddi|kabadi|hockey)",
         "False Claim — India Has No Official National Sport",
-        "India's Ministry of Youth Affairs and Sports has officially confirmed that India has not declared any sport—neither kabaddi nor hockey—as its national sport.",
-        "This is a common WhatsApp forward myth. Do not share it as a fact.",
+        "India's Ministry of Youth Affairs and Sports (confirmed via RTI and reported by The Hindu, Indian Express, and BBC) has officially stated that India has not declared any sport—neither kabaddi nor hockey—as its national sport.",
+        "This is a classic WhatsApp forward myth. Let your family group know politely before it spreads further.",
     ),
     (
-        r"unesco.*(best|greatest).*(anthem|prime minister|flag|language)",
+        r"unesco.*(best|greatest).*(anthem|prime minister|flag|language|currency)",
         "False Claim — Viral UNESCO Hoax",
-        "UNESCO never ranks or declares the 'best national anthem', 'best prime minister', or 'best language' in the world.",
-        "This is a known fake forward—safe to ignore and delete.",
+        "UNESCO never ranks or declares the 'best national anthem', 'best prime minister', 'best language', or 'GPS chip in currency notes'.",
+        "This is a known fake forward debunked by Indian and international fact-checkers.",
     ),
 ]
 
@@ -72,7 +72,6 @@ STOPWORDS = {
     "really", "actually", "people", "says", "said",
 }
 
-# Normalize minor typos in user queries so real news still matches
 TYPO_MAP = {
     "overflew": "flu",
     "kabadi": "kabaddi",
@@ -96,10 +95,10 @@ def whole_word_matches(keywords: list[str], text: str) -> int:
 
 def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource], str]:
     """
-    Returns (trusted_matches, factcheck_debunks, encyclopedia_summary) across:
-    1. Breaking & World News: BBC, Reuters, AP News, The Guardian, Al Jazeera
-    2. Everyday Culture, Food, Health & Life: BBC Culture/Food, NHS, Mayo Clinic, National Geographic, Britannica, Wikipedia
-    3. Fact-Checkers: Snopes, Full Fact, Reuters Fact Check, AltNews
+    Searches across:
+    1. Global & Indian Reputable Newspapers: BBC, Reuters, AP, The Hindu, Indian Express, NDTV, Times of India, Hindustan Times, The Guardian
+    2. Everyday Health & Reference: NHS, Mayo Clinic, National Geographic, Britannica, Wikipedia
+    3. Global & Indian Fact-Checkers: PIB Fact Check, Alt News, BOOM Live, Factly, Snopes, Full Fact
     """
     keywords = normalize_and_extract_keywords(claim_text)
     if not keywords:
@@ -111,43 +110,47 @@ def verify_sources(claim_text: str) -> tuple[list[NewsSource], list[NewsSource],
     seen_titles = set()
     min_overlap = 2 if len(keywords) >= 2 else 1
 
-    # 1. Search Global News + Everyday Lifestyle/Culture/Health Sites via Google News RSS
+    # 1. Search Global + Indian Reputable News & Everyday Knowledge Sites
     try:
-        everyday_and_news_sites = (
+        reputable_sites = (
             "(site:bbc.com OR site:bbc.co.uk OR site:reuters.com OR site:apnews.com "
-            "OR site:theguardian.com OR site:nhs.uk OR site:mayoclinic.org "
-            "OR site:nationalgeographic.com OR site:britannica.com)"
+            "OR site:thehindu.com OR site:indianexpress.com OR site:ndtv.com "
+            "OR site:timesofindia.indiatimes.com OR site:hindustantimes.com "
+            "OR site:theguardian.com OR site:nhs.uk OR site:mayoclinic.org OR site:britannica.com)"
         )
-        encoded = urllib.parse.quote(f"{everyday_and_news_sites} {query}")
+        encoded = urllib.parse.quote(f"{reputable_sites} {query}")
         rss_url = f"https://news.google.com/rss/search?q={encoded}&hl=en"
         feed = feedparser.parse(rss_url)
 
-        for entry in feed.entries[:12]:
+        for entry in feed.entries[:15]:
             title = entry.title
             if title in seen_titles:
                 continue
             if whole_word_matches(keywords, title) >= min_overlap:
                 seen_titles.add(title)
-                publisher = getattr(getattr(entry, "source", None), "title", "Trusted Source")
+                publisher = getattr(getattr(entry, "source", None), "title", "Trusted News")
                 trusted_matches.append(NewsSource(title=title, link=entry.link, publisher=publisher))
             if len(trusted_matches) >= 3:
                 break
     except Exception:
         pass
 
-    # 2. Check Dedicated Fact-Checkers (Snopes, Full Fact, AltNews, FactCheck.org)
+    # 2. Check Dedicated Indian & Global Fact-Checkers (PIB Fact Check, Alt News, BOOM, Factly, Snopes, Full Fact)
     try:
-        fc_sites = "(site:snopes.com OR site:fullfact.org OR site:factcheck.org OR site:altnews.in)"
+        fc_sites = (
+            "(site:pib.gov.in OR site:altnews.in OR site:boomlive.in OR site:factly.in "
+            "OR site:snopes.com OR site:fullfact.org OR site:factcheck.org)"
+        )
         encoded_fc = urllib.parse.quote(f"{fc_sites} {query}")
         fc_feed = feedparser.parse(f"https://news.google.com/rss/search?q={encoded_fc}&hl=en")
-        for entry in fc_feed.entries[:5]:
+        for entry in fc_feed.entries[:6]:
             if whole_word_matches(keywords, entry.title) >= min_overlap:
                 publisher = getattr(getattr(entry, "source", None), "title", "Fact-Checker")
                 factcheck_debunks.append(NewsSource(title=entry.title, link=entry.link, publisher=publisher))
     except Exception:
         pass
 
-    # 3. Check Wikipedia / Everyday General Knowledge (for culture, food, science, history like "fish and chips")
+    # 3. Check Wikipedia / Everyday General Knowledge
     wiki_summary = ""
     try:
         wiki_resp = requests.get(
@@ -193,12 +196,13 @@ async def check_text(content: str = Form(...)):
         return Verdict(
             risk_level="CAUTION",
             title="Nothing Entered Yet",
-            explanation="Paste a message or claim first so I can check it against trusted news and everyday references.",
+            explanation="Paste a message or claim first so I can check it against BBC, Indian newspapers, and trusted references.",
             advice="Type or paste a message above and press Check.",
             sources=[],
         )
 
     lower = cleaned.lower()
+    trusted_matches, factcheck_debunks, wiki_summary = verify_sources(cleaned)
 
     # RED (DANGER): Scam / Phishing Traps
     for pattern, label in SCAM_PATTERNS:
@@ -208,10 +212,10 @@ async def check_text(content: str = Form(...)):
                 title=f"RED ALERT: False / Scam Forward ({label})",
                 explanation="This message uses urgent scam or forwarding tricks designed to steal information or spread panic.",
                 advice="Do not click any links and do not forward this to family groups.",
-                sources=[],
+                sources=factcheck_debunks[:2],
             )
 
-    # RED (DANGER): Known Debunked Myths
+    # RED (DANGER): Known Debunked Myths (Now also attaches real Hindu/BBC/PIB articles if found!)
     for pattern, title, explanation, advice in KNOWN_MYTH_PATTERNS:
         if re.search(pattern, lower):
             return Verdict(
@@ -219,21 +223,20 @@ async def check_text(content: str = Form(...)):
                 title=f"RED ALERT: {title}",
                 explanation=explanation,
                 advice=advice,
-                sources=[],
+                sources=(factcheck_debunks + trusted_matches)[:3],
             )
 
-    trusted_matches, factcheck_debunks, wiki_summary = verify_sources(cleaned)
-
-    # RED (DANGER): Explicitly flagged by Fact-Checkers as fake/hoax
+    # RED (DANGER): Explicitly flagged by Indian/Global Fact-Checkers as fake/hoax
     if factcheck_debunks and any(
-        w in factcheck_debunks[0].title.lower() for w in ["false", "fake", "hoax", "debunk", "misleading", "no,"]
+        w in factcheck_debunks[0].title.lower()
+        for w in ["false", "fake", "hoax", "debunk", "misleading", "fact check", "no,", "not true"]
     ):
         return Verdict(
             risk_level="DANGER",
             title="RED ALERT: Debunked by Fact-Checkers",
-            explanation="Independent fact-checking organizations have investigated this claim and found it to be false or misleading.",
+            explanation="Independent fact-checking organizations (such as PIB Fact Check, Alt News, BOOM, or Snopes) have investigated this claim and found it to be false or misleading.",
             advice="Tap the fact-check report below to see the truth, and avoid sharing this forward.",
-            sources=factcheck_debunks + trusted_matches[:2],
+            sources=(factcheck_debunks + trusted_matches)[:3],
         )
 
     # Local Ollama Reasoning (Traffic-Light Classified)
@@ -277,20 +280,20 @@ async def check_text(content: str = Form(...)):
     keywords = normalize_and_extract_keywords(cleaned)
     strong_news_hit = any(whole_word_matches(keywords, s.title) >= 2 for s in trusted_matches)
 
-    # GREEN (SAFE): Confirmed by trusted news headlines OR everyday encyclopedia knowledge
+    # GREEN (SAFE): Confirmed by trusted Indian/global news OR encyclopedia knowledge
     if strong_news_hit or wiki_summary:
         return Verdict(
             risk_level="SAFE",
             title="GREEN: Verified — Backed by Trusted Sources",
             explanation=(
-                "This matches verified reporting and established knowledge from trusted sources like BBC News, Reuters, or encyclopedic references. "
+                "This matches verified reporting and established knowledge from trusted outlets like BBC News, The Hindu, Indian Express, Reuters, or encyclopedic references. "
                 "Tap any source below if you would like to read more."
             ),
             advice="This appears accurate and safe to discuss or share.",
             sources=trusted_matches,
         )
 
-    # ORANGE (CAUTION): Single-keyword partial match or unconfirmed developing claim
+    # ORANGE (CAUTION): Single-keyword partial match
     if trusted_matches:
         return Verdict(
             risk_level="CAUTION",
@@ -308,7 +311,7 @@ async def check_text(content: str = Form(...)):
         risk_level="CAUTION",
         title="ORANGE: Unverified — Not Yet Confirmed by Trusted Sources",
         explanation=(
-            "I checked BBC News, Reuters, AP News, everyday health/culture guides, and Wikipedia, and found no confirmation for this claim."
+            "I checked BBC News, The Hindu, Indian Express, NDTV, PIB Fact Check, Reuters, and Wikipedia, and found no confirmation for this claim."
         ),
         advice="Hold off on sharing this until a trusted outlet reports on it.",
         sources=[],
