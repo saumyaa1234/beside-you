@@ -9,7 +9,7 @@ It brings together real-time phishing link defense, neural deepfake detection, m
 
 Don't want to download or set anything up locally? Use the live web app directly in your browser:
 
-👉 **[Open Beside You Live](https://jn6s85pl-fastapi-beside-you.htz-nuern-test-2.websson.cloud/?_gate_code=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfZ2MiOjEsImdhdGVfdXNlcl9pZCI6MTI1NSwiZ2F0ZV9zZXJ2aWNlIjoiam42czg1cGwtZmFzdGFwaS1iZXNpZGUteW91IiwiZXhwIjoxNzk2ODU4NjYwfQ.a6M6yWCav_XqwtBLZw3b-AxFHM7x9FRYEPaVcDuMhwo)**[cite: 4]
+👉 **[Open Beside You Live]([https://jn6s85pl-fastapi-beside-you.htz-nuern-test-2.websson.cloud/?_gate_code=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfZ2MiOjEsImdhdGVfdXNlcl9pZCI6MTI1NSwiZ2F0ZV9zZXJ2aWNlIjoiam42czg1cGwtZmFzdGFwaS1iZXNpZGUteW91IiwiZXhwIjoxNzk2ODU4NjYwfQ.a6M6yWCav_XqwtBLZw3b-AxFHM7x9FRYEPaVcDuMhwo](https://iwkn6dwf-fastapi-beside-you.htz-nuern-test-2.websson.cloud/?_gate_code=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfZ2MiOjEsImdhdGVfdXNlcl9pZCI6MTI1NSwiZ2F0ZV9zZXJ2aWNlIjoiaXdrbjZkd2YtZmFzdGFwaS1iZXNpZGUteW91IiwiZXhwIjoxNzk2OTAwMjIyfQ.AAVJCD-tWIzpzNpoGHriDHpHglag2E_gXCrc7fxWO9s))**[cite: 4]
 
 *(Note: AI chat responses require running locally with Ollama `qwen3:4b`, while phishing link scanning, deepfake image detection, and security feeds work directly on the live link.)*
 ---
