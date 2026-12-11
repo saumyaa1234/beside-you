@@ -9,7 +9,7 @@ It brings together real-time phishing link defense, neural deepfake detection, m
 
 Don't want to download or set anything up locally? Use the live web app directly in your browser:
 
-👉 **[Open Beside You Live](https://iwkn6dwf-fastapi-beside-you.htz-nuern-test-2.websson.cloud/)**[cite: 4]
+👉 **[Open Beside You Live](https://beside-you-two.vercel.app/)**[cite: 4]
 
 *(Note: AI chat responses require running locally with Ollama `qwen3:4b`, while phishing link scanning, deepfake image detection, and security feeds work directly on the live link.)*
 ---
